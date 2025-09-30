@@ -6,6 +6,10 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		2A807A9D2E8BBCF70019B9F8 /* ZIPFoundation in Frameworks */ = {isa = PBXBuildFile; productRef = 2A807A9C2E8BBCF70019B9F8 /* ZIPFoundation */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXContainerItemProxy section */
 		2A807A6D2E8AE5930019B9F8 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -52,6 +56,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				2A807A9D2E8BBCF70019B9F8 /* ZIPFoundation in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -112,6 +117,7 @@
 			);
 			name = RescueMap;
 			packageProductDependencies = (
+				2A807A9C2E8BBCF70019B9F8 /* ZIPFoundation */,
 			);
 			productName = RescueMap;
 			productReference = 2A807A5D2E8AE5910019B9F8 /* RescueMap.app */;
@@ -195,6 +201,9 @@
 			);
 			mainGroup = 2A807A542E8AE5910019B9F8;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				2A807A9B2E8BBCF70019B9F8 /* XCRemoteSwiftPackageReference "ZIPFoundation" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 2A807A5E2E8AE5910019B9F8 /* Products */;
 			projectDirPath = "";
@@ -621,6 +630,25 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		2A807A9B2E8BBCF70019B9F8 /* XCRemoteSwiftPackageReference "ZIPFoundation" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/weichsel/ZIPFoundation";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 0.9.20;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		2A807A9C2E8BBCF70019B9F8 /* ZIPFoundation */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 2A807A9B2E8BBCF70019B9F8 /* XCRemoteSwiftPackageReference "ZIPFoundation" */;
+			productName = ZIPFoundation;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 2A807A552E8AE5910019B9F8 /* Project object */;
 }
