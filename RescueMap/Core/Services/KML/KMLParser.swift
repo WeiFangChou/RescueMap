@@ -13,6 +13,93 @@ import MapKit
 class KMLPlacemarkAnnotation: MKPointAnnotation {
     var iconName: String?
     var iconURL: URL?
+    var category: AnnotationCategory = .unknown
+    var tags: [String] = []
+    var descriptionText: String?
+
+    // 根據 iconName 自動推斷分類
+    func inferCategory() {
+        guard let iconName = iconName?.lowercased() else { return }
+
+        if iconName.contains("hospital") || iconName.contains("medical") || iconName.contains("clinic") {
+            category = .medical
+        } else if iconName.contains("fire") || iconName.contains("emergency") || iconName.contains("rescue") {
+            category = .emergency
+        } else if iconName.contains("school") || iconName.contains("education") {
+            category = .education
+        } else if iconName.contains("food") || iconName.contains("restaurant") || iconName.contains("kitchen") {
+            category = .food
+        } else if iconName.contains("shelter") || iconName.contains("accommodation") || iconName.contains("hotel") {
+            category = .shelter
+        } else if iconName.contains("transport") || iconName.contains("bus") || iconName.contains("train") {
+            category = .transport
+        } else if iconName.contains("supply") || iconName.contains("warehouse") || iconName.contains("storage") {
+            category = .supply
+        } else {
+            category = .other
+        }
+    }
+}
+
+// MARK: - Annotation Category
+enum AnnotationCategory: String, CaseIterable, Identifiable {
+    case medical = "醫療"
+    case emergency = "緊急救援"
+    case education = "教育"
+    case food = "食物供應"
+    case shelter = "避難所"
+    case transport = "交通"
+    case supply = "物資"
+    case other = "其他"
+    case unknown = "未分類"
+
+    var id: String { rawValue }
+
+    var icon: String {
+        switch self {
+        case .medical:
+            return "cross.fill"
+        case .emergency:
+            return "flame.fill"
+        case .education:
+            return "building.fill"
+        case .food:
+            return "fork.knife"
+        case .shelter:
+            return "house.fill"
+        case .transport:
+            return "bus.fill"
+        case .supply:
+            return "shippingbox.fill"
+        case .other:
+            return "mappin"
+        case .unknown:
+            return "questionmark.circle"
+        }
+    }
+
+    var color: String {
+        switch self {
+        case .medical:
+            return "red"
+        case .emergency:
+            return "orange"
+        case .education:
+            return "blue"
+        case .food:
+            return "green"
+        case .shelter:
+            return "purple"
+        case .transport:
+            return "cyan"
+        case .supply:
+            return "brown"
+        case .other:
+            return "gray"
+        case .unknown:
+            return "secondary"
+        }
+    }
 }
 
 // MARK: - Styled Overlays
@@ -237,7 +324,8 @@ class KMLParser: NSObject, XMLParserDelegate {
                 annotation.coordinate = coord
                 annotation.title = currentPlacemarkName
                 annotation.subtitle = currentPlacemarkDescription?.replacingOccurrences(of: "<br>", with: "\n")
-                
+                annotation.descriptionText = currentPlacemarkDescription
+
                 if let styleUrl = currentPlacemarkStyleUrl {
                     let cleaned = styleUrl.replacingOccurrences(of: "#", with: "")
                     debugPrint("處理 styleUrl: \(styleUrl) -> \(cleaned)")
@@ -257,7 +345,11 @@ class KMLParser: NSObject, XMLParserDelegate {
                 } else {
                     debugPrint("Placemark 沒有 styleUrl")
                 }
-                
+
+                // 推斷分類
+                annotation.inferCategory()
+                debugPrint("📍 標記分類: \(annotation.title ?? "無標題") -> \(annotation.category.rawValue)")
+
                 annotations.append(annotation)
             }
             currentCoordinatesString = ""

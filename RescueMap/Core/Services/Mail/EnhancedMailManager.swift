@@ -154,12 +154,12 @@ class EnhancedMailManager: ObservableObject {
     }
 
     func sendMailWithFallback(content: MailContent) -> MailSendResult {
-        // 優先嘗試內建郵件系統
+        // 優先嘗試內建電子郵件系統
         if MFMailComposeViewController.canSendMail() {
             return .useMessageUI(content)
         }
 
-        // 嘗試外部郵件應用程式，按優先順序
+        // 嘗試外部電子郵件應用程式，按優先順序
         let externalServices: [MailService] = [.gmail, .yahooMail, .outlook]
 
         for service in externalServices {
@@ -171,86 +171,40 @@ class EnhancedMailManager: ObservableObject {
             }
         }
 
-        // 最後使用網頁郵件
+        // 最後使用網頁電子郵件
         let success = sendWithWebMail(content: content)
         return success ? .sentSuccessfully : .failed
     }
 
-    func createMailContent(for type: AboutUsView.MailType, customContent: (title: String, description: String)? = nil) -> MailContent {
-        let baseEmail = "rescue@fangs.dev"
-        let deviceInfo = """
+    func createMailContent(for type: MailType, customContent: (title: String, description: String)? = nil) -> MailContent {
+        let email = type.email
+        let subject = type.subject
 
-        ---
-        裝置資訊：iOS \(UIDevice.current.systemVersion), \(UIDevice.current.model)
-        App 版本：\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "未知")
-        發送時間：\(DateFormatter.localizedString(from: Date(), dateStyle: .medium, timeStyle: .short))
-        """
+        var body: String
 
         switch type {
-        case .general:
-            return MailContent(
-                to: baseEmail,
-                subject: "RescueMap - 一般諮詢",
-                body: """
-                親愛的開發團隊，
-
-                我想諮詢關於 RescueMap 的相關問題：
-
-                [請在此描述您的問題]
-
-                謝謝！\(deviceInfo)
-                """
-            )
-
         case .featureRequest:
-            let title = customContent?.title ?? "[功能標題]"
-            let description = customContent?.description ?? "[功能描述]"
-            return MailContent(
-                to: baseEmail,
-                subject: "RescueMap - 功能建議：\(title)",
-                body: """
+            if let customContent = customContent {
+                body = """
                 功能建議詳情：
 
-                標題：\(title)
+                標題：\(customContent.title)
 
                 詳細說明：
-                \(description)\(deviceInfo)
+                \(customContent.description)
                 """
-            )
-
-        case .partnership:
-            return MailContent(
-                to: baseEmail,
-                subject: "RescueMap - 合作邀請",
-                body: """
-                親愛的開發團隊，
-
-                我們對與 RescueMap 合作很感興趣：
-
-                合作類型：[請說明合作類型]
-                組織/公司：[請填寫您的組織或公司名稱]
-                聯絡方式：[請提供聯絡資訊]
-                合作內容：[請詳細說明合作內容和目標]
-
-                期待您的回覆！\(deviceInfo)
-                """
-            )
-
-        case .bugReport:
-            return MailContent(
-                to: baseEmail,
-                subject: "RescueMap - 問題回報",
-                body: """
-                親愛的開發團隊，
-
-                我在使用 RescueMap 時遇到了問題：
-
-                問題描述：[請詳細描述問題]
-                重現步驟：[請說明如何重現這個問題]
-                預期行為：[請說明預期的正確行為]\(deviceInfo)
-                """
-            )
+            } else {
+                body = AppConstants.MailTemplates.createMailBody(for: type)
+            }
+        default:
+            body = AppConstants.MailTemplates.createMailBody(for: type, customContent: customContent?.description ?? "")
         }
+
+        return MailContent(
+            to: email,
+            subject: subject,
+            body: body + AppConstants.MailTemplates.deviceInfo
+        )
     }
 
     // MARK: - Private Methods

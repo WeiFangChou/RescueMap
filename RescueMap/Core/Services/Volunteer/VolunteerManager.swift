@@ -74,6 +74,14 @@ class VolunteerManager: ObservableObject {
         }
     }
 
+    /// 獲取志工列表（返回 Publisher）
+    func fetchVolunteers() -> AnyPublisher<[Volunteer], NetworkError> {
+        // 模擬網絡請求，實際情況下會從 API 獲取
+        return Just(volunteers)
+            .setFailureType(to: NetworkError.self)
+            .eraseToAnyPublisher()
+    }
+
     // MARK: - Private Methods
 
     private func loadVolunteers() {

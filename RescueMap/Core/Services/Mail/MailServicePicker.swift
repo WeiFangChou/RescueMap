@@ -89,7 +89,7 @@ struct MailServicePicker: View {
             Text("無可用的郵件服務")
                 .font(.headline)
 
-            Text("請確認您的裝置已設定郵件帳號")
+            Text("請確認您的裝置已設定電子郵件帳號")
                 .font(.subheadline)
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)

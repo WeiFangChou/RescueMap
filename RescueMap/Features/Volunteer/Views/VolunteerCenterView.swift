@@ -162,7 +162,7 @@ struct VolunteerRowView: View {
                         }
 
                         if volunteer.skills.count > 3 {
-                            Text("+\(volunteer.skills.count - 3)")
+                            Text("+\(volunteer.skills.count - 3) 項")
                                 .font(.caption2)
                                 .foregroundColor(.secondary)
                                 .padding(.horizontal, 8)
@@ -217,7 +217,7 @@ struct VolunteerSkillsView: View {
                             Text(category.rawValue)
                                 .font(.headline)
                             Spacer()
-                            Text("\(categoryVolunteers.count)人")
+                            Text("\(categoryVolunteers.count) 人")
                                 .font(.caption)
                                 .foregroundColor(.secondary)
                         }
@@ -300,7 +300,7 @@ struct VolunteerStatsView: View {
 
                             Spacer()
 
-                            Text("\(count)人")
+                            Text("\(count) 人")
                                 .font(.subheadline)
                                 .fontWeight(.medium)
 

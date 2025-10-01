@@ -14,24 +14,22 @@ struct AboutUsView: View {
     @State private var mailComposeType: MailType = .general
     @State private var mailContentForCompose: MailContent?
 
-    enum MailType {
-        case general
-        case featureRequest
-        case partnership
-        case bugReport
-    }
-
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 20) {
-                    // Disclaimer Section
-                    DisclaimerSection()
+                   
                     // App Header
                     AppHeaderSection()
+                    
+                    // Disclaimer Section
+                    DisclaimerSection()
 
                     // App Information
                     AppInfoSection()
+
+                    // Settings Section
+                    SettingsSection()
 
                     // Contact Us Section
                     ContactUsSection(
@@ -106,7 +104,7 @@ struct AppHeaderSection: View {
 struct AppInfoSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            SectionHeaderView(title: "應用簡介", icon: "info.circle.fill")
+            SectionHeaderView(title: "App 介紹", icon: "info.circle.fill")
 
             VStack(alignment: .leading, spacing: 12) {
                 Text("RescueMap 是一個專為災害救援設計的地圖系統，整合了地理資訊、志工管理和救援資源調度功能。")
@@ -135,11 +133,11 @@ struct FeatureRow: View {
     let description: String
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
+        HStack(alignment: .center, spacing: 12) {
             Image(systemName: icon)
                 .font(.system(size: 16))
                 .foregroundColor(.blue)
-                .frame(width: 20)
+                .frame(width: 24)
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
@@ -151,13 +149,91 @@ struct FeatureRow: View {
                     .foregroundColor(.secondary)
             }
         }
+        .padding(.horizontal, 8)
+    }
+}
+
+// MARK: - Settings Section
+struct SettingsSection: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            SectionHeaderView(title: "設定", icon: "gear.fill")
+
+            VStack(spacing: 12) {
+                NavigationLink(destination: NotificationSettingsView()) {
+                    SettingRow(
+                        icon: "bell.fill",
+                        title: "通知設定",
+                        subtitle: "管理推播通知和警報設定",
+                        color: .orange
+                    )
+                }
+                .buttonStyle(PlainButtonStyle())
+
+                // 未來可以添加更多設定選項
+                SettingRow(
+                    icon: "shield.fill",
+                    title: "隱私設定",
+                    subtitle: "即將推出",
+                    color: .gray
+                )
+
+                SettingRow(
+                    icon: "location.fill",
+                    title: "位置設定",
+                    subtitle: "即將推出",
+                    color: .gray
+                )
+            }
+        }
+        .padding()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(.systemGray6))
+        .cornerRadius(12)
+    }
+}
+
+struct SettingRow: View {
+    let icon: String
+    let title: String
+    let subtitle: String
+    let color: Color
+
+    var body: some View {
+        HStack(spacing: 16) {
+            Image(systemName: icon)
+                .font(.system(size: 20))
+                .foregroundColor(color)
+                .frame(width: 30)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.subheadline)
+                    .fontWeight(.medium)
+                    .foregroundColor(.primary)
+
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+
+            Spacer()
+
+            Image(systemName: "chevron.right")
+                .font(.caption)
+                .foregroundColor(.secondary)
+        }
+        .padding(.vertical, 8)
+        .padding(.horizontal, 12)
+        .background(Color(.systemBackground))
+        .cornerRadius(8)
     }
 }
 
 // MARK: - Contact Us Section
 struct ContactUsSection: View {
     @Binding var showingMailCompose: Bool
-    @Binding var mailComposeType: AboutUsView.MailType
+    @Binding var mailComposeType: MailType
     @Binding var showingFeatureRequest: Bool
     @Binding var mailContentForCompose: MailContent?
 
@@ -169,7 +245,7 @@ struct ContactUsSection: View {
                 ContactRow(
                     icon: "envelope.fill",
                     title: "一般諮詢",
-                    subtitle: "rescue@fangs.dev",
+                    subtitle: AppConstants.Contact.generalEmail,
                     color: .blue
                 ) {
                     let content = EnhancedMailManager.shared.createMailContent(for: .general)
@@ -294,8 +370,7 @@ struct DeveloperSection: View {
                 DeveloperRow(
                     name: "WeiFang Chou",
                     role: "主要開發者",
-                    email: "rescue@fangs.dev",
-                    description: ""
+                    email: AppConstants.Developer.email
                 )
 
                 Text("感謝所有為災害救援技術發展貢獻力量的開發者和志工！")
@@ -316,25 +391,43 @@ struct DeveloperRow: View {
     let name: String
     let role: String
     let email: String
-    let description: String
 
     var body: some View {
-        HStack(alignment: .top, spacing: 16) {
+        HStack(alignment: .center, spacing: 16) {
             Circle()
-                .fill(LinearGradient(
-                    gradient: Gradient(colors: [.blue, .purple]),
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                ))
-                .frame(width: 50, height: 50)
-                .overlay(
-                    Text(String(name.prefix(1)))
-                        .font(.headline)
-                        .fontWeight(.bold)
-                        .foregroundColor(.white)
+                .fill(
+                    LinearGradient(
+                        gradient: Gradient(colors: [.blue, .purple]),
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
                 )
+                .frame(width: 50, height: 50)
+                .overlay {
+                    if let avatarURL = URL(string: "https://github.com/WeiFangChou.png") {
+                        AsyncImage(url: avatarURL) { phase in
+                            if let image = phase.image {
+                                image
+                                    .resizable()
+                                    .scaledToFill()
+                                    .clipShape(Circle())
+                            } else {
+                                // 載入中 or 失敗 → fallback
+                                Text(String(name.prefix(1)))
+                                    .font(.headline)
+                                    .fontWeight(.bold)
+                                    .foregroundColor(.white)
+                            }
+                        }
+                    } else {
+                        Text(String(name.prefix(1)))
+                            .font(.headline)
+                            .fontWeight(.bold)
+                            .foregroundColor(.white)
+                    }
+                }
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading) {
                 Text(name)
                     .font(.subheadline)
                     .fontWeight(.semibold)
@@ -342,11 +435,6 @@ struct DeveloperRow: View {
                 Text(email)
                     .font(.caption)
                     .foregroundColor(.secondary)
-
-                Text(description)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -355,11 +443,11 @@ struct DeveloperRow: View {
 // MARK: - Version Section
 struct VersionSection: View {
     private var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
+        AppConstants.App.version
     }
 
     private var buildNumber: String {
-        Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
+        AppConstants.App.buildNumber
     }
 
     var body: some View {
@@ -367,10 +455,9 @@ struct VersionSection: View {
             SectionHeaderView(title: "版本資訊", icon: "gear.circle.fill")
 
             VStack(spacing: 8) {
-                InfoRow(label: "版本", value: appVersion)
-                InfoRow(label: "組建", value: buildNumber)
-                InfoRow(label: "平台", value: "iOS \(UIDevice.current.systemVersion)")
-                InfoRow(label: "裝置", value: UIDevice.current.model)
+                AboutInfoRow(label: "版本", value: "\(appVersion) (\(buildNumber))")
+                AboutInfoRow(label: "平台", value: "iOS \(UIDevice.current.systemVersion)")
+                AboutInfoRow(label: "裝置", value: UIDevice.current.model)
             }
         }
         .padding()
@@ -450,7 +537,7 @@ struct DisclaimerText: View {
     }
 }
 
-struct InfoRow: View {
+private struct AboutInfoRow: View {
     let label: String
     let value: String
 
@@ -471,7 +558,7 @@ struct InfoRow: View {
 }
 
 // MARK: - Helper Views
-struct SectionHeaderView: View {
+private struct AboutSectionHeaderView: View {
     let title: String
     let icon: String
 

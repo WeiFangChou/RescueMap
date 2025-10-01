@@ -114,14 +114,14 @@ struct FeatureRequestView: View {
                 }
                 Button("取消", role: .cancel) { }
             } message: {
-                Text("你確定要放棄目前的輸入內容嗎？")
+                Text("您確定要放棄目前的輸入內容嗎？")
             }
             .alert("送出成功", isPresented: $showingSubmitAlert) {
                 Button("確定") {
                     dismiss()
                 }
             } message: {
-                Text("感謝您的建議！我們會仔細評估並考慮在未來版本中實現。")
+                Text("感謝您的建議！我們會仔細評估並考慮在未來版本中實作。")
             }
             .sheet(isPresented: $showingMailPicker) {
                 let content = EnhancedMailManager.shared.createMailContent(
@@ -140,7 +140,7 @@ struct FeatureRequestView: View {
     }
 
     private func submitFeatureRequest() {
-        let content = EnhancedMailManager.shared.createMailContent(
+        let _ = EnhancedMailManager.shared.createMailContent(
             for: .featureRequest,
             customContent: (title: featureTitle, description: featureDescription)
         )
@@ -150,14 +150,14 @@ struct FeatureRequestView: View {
 
 // MARK: - Mail Compose Views
 struct MailComposeView: UIViewControllerRepresentable {
-    let mailType: AboutUsView.MailType
+    let mailType: MailType
     @Environment(\.dismiss) private var dismiss
 
     func makeUIViewController(context: Context) -> MFMailComposeViewController {
         let composer = MFMailComposeViewController()
         composer.mailComposeDelegate = context.coordinator
 
-        composer.setToRecipients(["app@fangs.dev"])
+        composer.setToRecipients([AppConstants.Contact.featureRequestEmail])
 
         switch mailType {
         case .general:
@@ -201,7 +201,22 @@ struct MailComposeView: UIViewControllerRepresentable {
             重現步驟：[請說明如何重現這個問題]
             預期行為：[請說明預期的正確行為]
             裝置資訊：iOS \(UIDevice.current.systemVersion), \(UIDevice.current.model)
-            App 版本：\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "未知")
+            App 版本：\(AppConstants.App.version)
+
+            謝謝！
+            """, isHTML: false)
+        case .support:
+            composer.setSubject("RescueMap - 問題回報")
+            composer.setMessageBody("""
+            親愛的開發團隊，
+
+            我在使用 RescueMap 時遇到了問題：
+
+            問題描述：[請詳細描述問題]
+            重現步驟：[請說明如何重現這個問題]
+            預期行為：[請說明預期的正確行為]
+            裝置資訊：iOS \(UIDevice.current.systemVersion), \(UIDevice.current.model)
+            App 版本：\(AppConstants.App.version)
 
             謝謝！
             """, isHTML: false)
@@ -240,7 +255,7 @@ struct FeatureRequestMailView: UIViewControllerRepresentable {
         let composer = MFMailComposeViewController()
         composer.mailComposeDelegate = context.coordinator
 
-        composer.setToRecipients(["app@fangs.dev"])
+        composer.setToRecipients([AppConstants.Contact.featureRequestEmail])
         composer.setSubject("RescueMap - 功能建議：\(featureTitle)")
 
         let messageBody = """
@@ -286,7 +301,7 @@ struct FeatureRequestMailView: UIViewControllerRepresentable {
 }
 
 struct MailUnavailableView: View {
-    let mailType: AboutUsView.MailType
+    let mailType: MailType
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -296,14 +311,14 @@ struct MailUnavailableView: View {
                     .font(.system(size: 60))
                     .foregroundColor(.orange)
 
-                Text("郵件服務不可用")
+                Text("電子郵件服務不可用")
                     .font(.headline)
 
-                Text("請確認您的裝置已設定郵件帳號，或直接發送郵件至：")
+                Text("請確認您的裝置已設定電子郵件帳號，或直接發送電子郵件至：")
                     .font(.body)
                     .multilineTextAlignment(.center)
 
-                Text("app@fangs.dev")
+                Text(AppConstants.Contact.featureRequestEmail)
                     .font(.title2)
                     .fontWeight(.semibold)
                     .foregroundColor(.blue)
@@ -312,12 +327,12 @@ struct MailUnavailableView: View {
                     .cornerRadius(8)
 
                 Button("複製電子信箱地址") {
-                    UIPasteboard.general.string = "app@fangs.dev"
+                    UIPasteboard.general.string = AppConstants.Contact.featureRequestEmail
                 }
                 .buttonStyle(.bordered)
             }
             .padding()
-            .navigationTitle("無法發送郵件")
+            .navigationTitle("無法發送電子郵件")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {

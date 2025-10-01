@@ -20,8 +20,21 @@ struct Volunteer: Identifiable, Codable {
     var registrationDate: Date
     var isActive: Bool
     var notes: String
+    var rating: Double = 4.5
+    var completedTasks: Int = 0
+    var joinedDate: Date
+    var bio: String = ""
 
-    init(name: String, phone: String, email: String, skills: [VolunteerSkill] = [], location: String = "", availability: VolunteerAvailability = VolunteerAvailability(), emergencyContact: EmergencyContact = EmergencyContact(), notes: String = "") {
+    // 計算屬性
+    var isAvailable: Bool {
+        return isActive && !availability.emergencyOnly
+    }
+
+    var publicInfo: PublicVolunteerInfo {
+        return PublicVolunteerInfo(from: self)
+    }
+
+    init(name: String, phone: String, email: String, skills: [VolunteerSkill] = [], location: String = "", availability: VolunteerAvailability = VolunteerAvailability(), emergencyContact: EmergencyContact = EmergencyContact(), notes: String = "", bio: String = "") {
         self.name = name
         self.phone = phone
         self.email = email
@@ -32,6 +45,8 @@ struct Volunteer: Identifiable, Codable {
         self.registrationDate = Date()
         self.isActive = true
         self.notes = notes
+        self.joinedDate = Date()
+        self.bio = bio
     }
 }
 
@@ -39,6 +54,8 @@ struct VolunteerSkill: Identifiable, Codable, Hashable {
     var id = UUID()
     let name: String
     let category: SkillCategory
+    var experienceYears: Int = 1
+    var isCertified: Bool = false
 
     // Implement Hashable
     func hash(into hasher: inout Hasher) {
@@ -112,6 +129,7 @@ struct EmergencyContact: Codable {
     var phone: String = ""
     var relationship: String = ""
 }
+
 
 // MARK: - Sample Data
 extension Volunteer {
