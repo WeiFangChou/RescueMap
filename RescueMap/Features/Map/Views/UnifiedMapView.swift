@@ -215,6 +215,10 @@ struct UnifiedMapView: UIViewRepresentable {
             // 處理 KML 圖標載入（使用優化的載入方法）
             view.configureIcon(iconURL: annotation.iconURL, iconName: annotation.iconName)
 
+            // 配置資訊按鈕（只有在有描述時才顯示）
+            let hasDescription = annotation.descriptionText != nil && !annotation.descriptionText!.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            view.configureInfoButton(hasDescription: hasDescription)
+
             return view
         }
 
@@ -320,7 +324,14 @@ struct UnifiedMapView: UIViewRepresentable {
         func mapView(_ mapView: MKMapView, annotationView view: MKAnnotationView, calloutAccessoryControlTapped control: UIControl) {
             guard let annotation = view.annotation else { return }
 
-            if let disasterAnnotation = annotation as? DisasterRequestAnnotation {
+            if let kmlAnnotation = annotation as? KMLPlacemarkAnnotation {
+                // 處理 KML 標記詳細資訊
+                #if DEBUG
+                debugPrint("📍 點擊 KML 標記: \(kmlAnnotation.title ?? "無標題")")
+                #endif
+                showKMLAnnotationDescription(annotation: kmlAnnotation, sourceView: control)
+
+            } else if let disasterAnnotation = annotation as? DisasterRequestAnnotation {
                 // 處理災害要求詳細資訊
                 #if DEBUG
                 debugPrint("🆘 點擊災害要求: \(disasterAnnotation.request.title)")
@@ -334,6 +345,39 @@ struct UnifiedMapView: UIViewRepresentable {
                 #endif
                 // TODO: 顯示志工公開資訊
             }
+        }
+
+        // MARK: - KML 標記描述顯示
+        private func showKMLAnnotationDescription(annotation: KMLPlacemarkAnnotation, sourceView: UIView) {
+            guard let description = annotation.descriptionText,
+                  !description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                return
+            }
+
+            // 查找當前的 view controller
+            guard let viewController = findViewController(from: sourceView) else { return }
+
+            let alert = UIAlertController(
+                title: annotation.title ?? "標記資訊",
+                message: description,
+                preferredStyle: .alert
+            )
+
+            alert.addAction(UIAlertAction(title: "確定", style: .default))
+
+            viewController.present(alert, animated: true)
+        }
+
+        // MARK: - 輔助方法：查找 View Controller
+        private func findViewController(from view: UIView) -> UIViewController? {
+            var responder: UIResponder? = view
+            while responder != nil {
+                if let viewController = responder as? UIViewController {
+                    return viewController
+                }
+                responder = responder?.next
+            }
+            return nil
         }
 
         // MARK: - 輔助方法

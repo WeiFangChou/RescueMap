@@ -19,6 +19,7 @@ struct MapView: View {
     @StateObject private var filterManager = MapFilterManager.shared
     @StateObject private var disasterRequestManager = DisasterRequestManager.shared
     @StateObject private var volunteerManager = VolunteerManager.shared
+    @StateObject private var locationManager = LocationManager.shared
     @State private var showingUpdateAlert = false
     @State private var cancellables = Set<AnyCancellable>()
 
@@ -60,14 +61,37 @@ struct MapView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                UnifiedMapView(
-                    kmlAnnotations: filteredAnnotations,
-                    disasterRequestAnnotations: disasterRequestAnnotations,
-                    volunteerAnnotations: volunteerAnnotations,
-                    overlays: filteredOverlays,
-                    polylines: filteredPolylines
-                )
-                .edgesIgnoringSafeArea(.all)
+                ZStack {
+                    UnifiedMapView(
+                        kmlAnnotations: filteredAnnotations,
+                        disasterRequestAnnotations: disasterRequestAnnotations,
+                        volunteerAnnotations: volunteerAnnotations,
+                        overlays: filteredOverlays,
+                        polylines: filteredPolylines
+                    )
+                    .edgesIgnoringSafeArea(.all)
+
+                    // 添加用戶位置按鈕覆蓋層
+                    VStack {
+                        Spacer()
+                        HStack {
+                            Spacer()
+                            Button(action: {
+                                centerOnUserLocation()
+                            }) {
+                                Image(systemName: "location")
+                                    .font(.title2)
+                                    .foregroundColor(.blue)
+                                    .frame(width: 44, height: 44)
+                                    .background(Color(.systemBackground))
+                                    .clipShape(Circle())
+                                    .shadow(radius: 2)
+                            }
+                            .padding(.trailing, 16)
+                            .padding(.bottom, 200) // 避免與底部 UI 重疊
+                        }
+                    }
+                }
 
                 // 過濾摘要
                 VStack {
@@ -182,7 +206,9 @@ struct MapView: View {
                 }
             }
             .onAppear {
-                performInitialLoadIfNeeded()
+                Task {
+                    await performInitialLoadIfNeeded()
+                }
             }
             .onDisappear {
                 // 清理 Combine 訂閱以防止記憶體洩漏
@@ -205,7 +231,8 @@ struct MapView: View {
     }
 
     // MARK: - 智能載入管理
-    private func performInitialLoadIfNeeded() {
+    @MainActor
+    private func performInitialLoadIfNeeded() async {
         // 避免重複載入
         guard !hasInitialLoad && !isMapLoading else {
             #if DEBUG
@@ -228,6 +255,11 @@ struct MapView: View {
         isDataLoading = true
         loadDisasterRequests()
         loadVolunteers()
+
+        // 請求位置權限
+        if locationManager.canRequestLocation {
+            locationManager.requestLocationPermission()
+        }
 
         // 監聽數據載入完成
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
@@ -395,6 +427,29 @@ struct MapView: View {
                 }
             )
             .store(in: &cancellables)
+    }
+
+    // MARK: - 用戶位置功能
+    private func centerOnUserLocation() {
+        // 檢查位置權限
+        if locationManager.canRequestLocation {
+            locationManager.requestLocationPermission()
+        } else if locationManager.hasLocationPermission {
+            // 如果有權限，開始位置更新
+            locationManager.startLocationUpdates()
+
+            // 等待位置獲得後執行移動
+            if let currentLocation = locationManager.currentLocation {
+                // TODO: 需要將位置傳遞給 UnifiedMapView 以實現地圖居中
+                #if DEBUG
+                debugPrint("📍 用戶位置: \(currentLocation.coordinate)")
+                #endif
+            }
+        } else {
+            #if DEBUG
+            debugPrint("📍 位置權限被拒絕")
+            #endif
+        }
     }
 }
 

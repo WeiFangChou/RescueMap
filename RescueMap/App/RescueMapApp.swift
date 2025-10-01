@@ -16,8 +16,24 @@ struct RescueMapApp: App {
         // 應用啟動時自動註冊設備
         DeviceManager.shared.autoRegisterIfNeeded()
 
+        // 初始化 API 資料載入
+        initializeAPIData()
+
         // 設置推播通知
         setupNotifications()
+    }
+
+    private func initializeAPIData() {
+        // 延遲初始化以確保應用完全載入
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+            // 同步災害要求資料
+            DisasterRequestManager.shared.syncData()
+
+            // 同步志工資料
+            VolunteerManager.shared.loadVolunteers()
+
+            debugPrint("🚀 API 資料初始化完成")
+        }
     }
 
     private func setupNotifications() {

@@ -76,7 +76,9 @@ struct DisasterRequestCenterView: View {
                 CreateRequestView()
             }
             .onAppear {
-                loadInitialData()
+                Task {
+                    loadInitialData()
+                }
             }
             .refreshable {
                 await refreshDataAsync()
@@ -95,7 +97,7 @@ struct DisasterRequestCenterView: View {
                 request.description.localizedCaseInsensitiveContains(searchText) ||
                 request.location.displayAddress.localizedCaseInsensitiveContains(searchText) ||
                 request.requiredSkills.contains { skill in
-                    skill.rawValue.localizedCaseInsensitiveContains(searchText)
+                    skill.localizedCaseInsensitiveContains(searchText)
                 }
             }
         }
@@ -149,6 +151,13 @@ struct AllRequestsView: View {
 
             if isLoading && requests.isEmpty {
                 LoadingView(message: "載入救災要求中...")
+            } else if let error = DisasterRequestManager.shared.lastError {
+                ErrorStateView(
+                    error: error,
+                    retryAction: {
+                        DisasterRequestManager.shared.syncData()
+                    }
+                )
             } else if requests.isEmpty {
                 EmptyStateView(
                     icon: "exclamationmark.triangle",
@@ -183,6 +192,13 @@ struct MyRequestsView: View {
 
             if isLoading && requests.isEmpty {
                 LoadingView(message: "載入我的要求中...")
+            } else if let error = DisasterRequestManager.shared.lastError {
+                ErrorStateView(
+                    error: error,
+                    retryAction: {
+                        DisasterRequestManager.shared.syncData()
+                    }
+                )
             } else if requests.isEmpty {
                 EmptyStateView(
                     icon: "person.crop.circle.badge.plus",
@@ -213,6 +229,13 @@ struct EmergencyRequestsView: View {
         VStack {
             if isLoading && requests.isEmpty {
                 LoadingView(message: "載入緊急要求中...")
+            } else if let error = DisasterRequestManager.shared.lastError {
+                ErrorStateView(
+                    error: error,
+                    retryAction: {
+                        DisasterRequestManager.shared.syncData()
+                    }
+                )
             } else if requests.isEmpty {
                 EmptyStateView(
                     icon: "checkmark.circle",
@@ -300,7 +323,7 @@ struct RequestRowView: View {
 
                 Spacer()
 
-                Text(formatTimeAgo(request.createdAt))
+                Text(formatTimeAgo(request.createdAt ?? Date()))
                     .font(.caption)
                     .foregroundColor(.secondary)
             }
@@ -312,9 +335,9 @@ struct RequestRowView: View {
                     HStack(spacing: 4) {
                         ForEach(request.requiredSkills.prefix(3), id: \.self) { skill in
                             HStack(spacing: 2) {
-                                Image(systemName: skill.icon)
+                                Image(systemName: skillIcon(for: skill))
                                     .font(.caption2)
-                                Text(skill.rawValue)
+                                Text(skillDisplayName(for: skill))
                                     .font(.caption2)
                             }
                             .padding(.horizontal, 6)
@@ -371,6 +394,32 @@ struct RequestRowView: View {
         formatter.locale = Locale(identifier: "zh_TW")
         formatter.unitsStyle = .short
         return formatter.localizedString(for: date, relativeTo: Date())
+    }
+
+    private func skillIcon(for skill: String) -> String {
+        switch skill {
+        case "medical":
+            return "cross.fill"
+        case "rescue":
+            return "shield.fill"
+        case "transportation":
+            return "car.fill"
+        default:
+            return "wrench.and.screwdriver.fill"
+        }
+    }
+
+    private func skillDisplayName(for skill: String) -> String {
+        switch skill {
+        case "medical":
+            return "醫療"
+        case "rescue":
+            return "救援"
+        case "transportation":
+            return "交通"
+        default:
+            return skill
+        }
     }
 }
 
@@ -457,6 +506,63 @@ struct EmptyStateView: View {
                 .font(.subheadline)
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding()
+    }
+}
+
+// MARK: - Error State View
+struct ErrorStateView: View {
+    let error: NetworkError
+    let retryAction: () -> Void
+    @State private var isRetrying = false
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "wifi.exclamationmark")
+                .font(.system(size: 48))
+                .foregroundColor(.red)
+
+            Text("連線發生問題")
+                .font(.headline)
+                .fontWeight(.medium)
+
+            Text(error.localizedDescription)
+                .font(.subheadline)
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+
+            Button(action: {
+                withAnimation {
+                    isRetrying = true
+                }
+
+                // 立即清除錯誤狀態
+                DisasterRequestManager.shared.lastError = nil
+
+                // 執行重試
+                retryAction()
+
+                // 1秒後重置重試狀態（防止按鈕卡住）
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                    withAnimation {
+                        isRetrying = false
+                    }
+                }
+            }) {
+                HStack {
+                    if isRetrying {
+                        ProgressView()
+                            .progressViewStyle(CircularProgressViewStyle(tint: .white))
+                            .scaleEffect(0.8)
+                    }
+                    Text(isRetrying ? "重試中..." : "重試")
+                }
+            }
+            .buttonStyle(.borderedProminent)
+            .foregroundColor(.white)
+            .disabled(isRetrying)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding()

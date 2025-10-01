@@ -189,7 +189,7 @@ struct NotificationSettingsView: View {
                 address: "測試地址",
                 city: "台北市"
             ),
-            requiredSkills: [.medical],
+            requiredSkills: ["medical"],
             contactMethod: .app,
             creatorDeviceId: DeviceManager.shared.deviceId ?? "test"
         )

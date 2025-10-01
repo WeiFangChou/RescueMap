@@ -11,6 +11,7 @@ import Combine
 import MapKit
 
 // MARK: - Filter Manager
+@MainActor
 class MapFilterManager: ObservableObject {
     static let shared = MapFilterManager()
 
@@ -145,7 +146,7 @@ class MapFilterManager: ObservableObject {
 
     // MARK: - Helper Methods
     private func updateFilterCounts(filtered: [KMLPlacemarkAnnotation], total: [KMLPlacemarkAnnotation]) {
-        DispatchQueue.main.async {
+        Task { @MainActor in
             self.filteredAnnotationsCount = filtered.count
             self.totalAnnotationsCount = total.count
         }

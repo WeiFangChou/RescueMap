@@ -8,6 +8,7 @@
 import Foundation
 import UIKit
 import Combine
+import CryptoKit
 
 // MARK: - Device Manager
 class DeviceManager: ObservableObject {
@@ -44,28 +45,49 @@ class DeviceManager: ObservableObject {
             return existingDeviceId
         }
 
-        // 嘗試從 UserDefaults 讀取
+        // 優先從 Keychain 讀取
+        if let keychainDeviceId = KeychainManager.shared.loadDeviceId() {
+            self.deviceId = keychainDeviceId
+            debugPrint("🔐 從 Keychain 載入設備ID: \(keychainDeviceId)")
+            return keychainDeviceId
+        }
+
+        // 嘗試從 UserDefaults 讀取並遷移到 Keychain
         if let savedDeviceId = userDefaults.string(forKey: deviceIdKey) {
             self.deviceId = savedDeviceId
-            debugPrint("📱 載入已儲存的設備ID: \(savedDeviceId)")
+            try? KeychainManager.shared.saveDeviceId(savedDeviceId)
+            userDefaults.removeObject(forKey: deviceIdKey)
+            debugPrint("📱 遷移設備ID到 Keychain: \(savedDeviceId)")
             return savedDeviceId
         }
 
-        // 嘗試使用系統提供的 identifierForVendor
-        if let vendorId = UIDevice.current.identifierForVendor?.uuidString {
-            self.deviceId = vendorId
-            userDefaults.set(vendorId, forKey: deviceIdKey)
-            debugPrint("📱 創建新的設備ID: \(vendorId)")
-            return vendorId
-        }
-
-        // 如果都失敗，創建一個 UUID
-        let newDeviceId = UUID().uuidString
+        // 創建新的安全 Device ID
+        let newDeviceId = generateSecureDeviceId()
         self.deviceId = newDeviceId
-        userDefaults.set(newDeviceId, forKey: deviceIdKey)
-        debugPrint("📱 生成備用設備ID: \(newDeviceId)")
+        try? KeychainManager.shared.saveDeviceId(newDeviceId)
+        debugPrint("🔐 生成安全的設備ID: \(newDeviceId)")
 
         return newDeviceId
+    }
+
+    /// 生成安全的設備ID
+    private func generateSecureDeviceId() -> String {
+        // 使用多個設備特徵產生唯一ID
+        let vendorId = UIDevice.current.identifierForVendor?.uuidString ?? UUID().uuidString
+        let deviceName = UIDevice.current.name
+        let systemVersion = UIDevice.current.systemVersion
+        let timestamp = String(Int(Date().timeIntervalSince1970))
+
+        // 組合所有特徵
+        let combinedString = "\(vendorId)_\(deviceName)_\(systemVersion)_\(timestamp)"
+
+        // 使用 SHA256 雜湊產生固定長度的ID
+        let data = Data(combinedString.utf8)
+        let hash = SHA256.hash(data: data)
+        let hashString = hash.compactMap { String(format: "%02x", $0) }.joined()
+
+        // 返回前32位作為 Device ID
+        return "iOS_" + hashString.prefix(32)
     }
 
     /// 註冊設備到伺服器

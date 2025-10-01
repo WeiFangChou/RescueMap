@@ -13,7 +13,7 @@ struct APIConstants {
 
     // MARK: - Environment Configuration
     struct Environment {
-        static let development = "https://dev-api.rescuemap.com"
+        static let development = "http://localhost:8000"
         static let staging = "https://staging-api.rescuemap.com"
         static let production = "https://api.rescuemap.com"
 
@@ -44,6 +44,9 @@ struct APIConstants {
         // Responses
         static let volunteerResponses = "\(baseURL)/api/volunteer-responses"
         static let requestResponses = "\(baseURL)/api/disaster-requests/responses"
+
+        // Contact
+        static let contact = "\(baseURL)/api/contact"
 
         // Location Services
         static let geocoding = "\(baseURL)/api/location/geocoding"

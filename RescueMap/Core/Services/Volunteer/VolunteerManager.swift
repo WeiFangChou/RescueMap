@@ -74,9 +74,38 @@ class VolunteerManager: ObservableObject {
         }
     }
 
-    /// 獲取志工列表（返回 Publisher）
-    func fetchVolunteers() -> AnyPublisher<[Volunteer], NetworkError> {
-        // 模擬網絡請求，實際情況下會從 API 獲取
+    /// 獲取公開志工列表（從 API）
+    func fetchPublicVolunteers(page: Int = 1, pageSize: Int = 20) -> AnyPublisher<[Volunteer], NetworkError> {
+        let parameters = [
+            "page": page,
+            "page_size": pageSize
+        ]
+
+        debugPrint("📋 獲取公開志工列表 - 第 \(page) 頁")
+
+        return NetworkManager.shared.get(
+            endpoint: APIConstants.Endpoints.volunteersPublic,
+            parameters: parameters,
+            responseType: VolunteerListResponse.self
+        )
+        .map { [weak self] response in
+            let volunteers = response.data?.items ?? []
+            if page == 1 {
+                // 第一頁時替換所有數據
+                self?.volunteers = volunteers
+            } else {
+                // 其他頁面時追加數據
+                self?.volunteers.append(contentsOf: volunteers)
+            }
+            self?.saveVolunteers()
+            return volunteers
+        }
+        .receive(on: DispatchQueue.main)
+        .eraseToAnyPublisher()
+    }
+
+    /// 獲取本地緩存的志工列表
+    func getCachedVolunteers() -> AnyPublisher<[Volunteer], NetworkError> {
         return Just(volunteers)
             .setFailureType(to: NetworkError.self)
             .eraseToAnyPublisher()
@@ -84,7 +113,7 @@ class VolunteerManager: ObservableObject {
 
     // MARK: - Private Methods
 
-    private func loadVolunteers() {
+    func loadVolunteers() {
         if let data = userDefaults.data(forKey: volunteersKey) {
             do {
                 volunteers = try JSONDecoder().decode([Volunteer].self, from: data)

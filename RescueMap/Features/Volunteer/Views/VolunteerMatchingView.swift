@@ -60,7 +60,9 @@ struct VolunteerMatchingView: View {
                 }
             }
             .onAppear {
-                performMatching()
+                Task {
+                    performMatching()
+                }
             }
             .sheet(isPresented: $showingMatchDetail) {
                 if let match = selectedMatch {
@@ -138,7 +140,7 @@ struct DisasterRequestSummaryCard: View {
                         .foregroundColor(.secondary)
 
                     ForEach(request.requiredSkills, id: \.self) { skill in
-                        Text(skill.rawValue)
+                        Text(skill)
                             .font(.caption)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
@@ -166,58 +168,19 @@ struct VolunteerMatchCard: View {
             VStack(alignment: .leading, spacing: 12) {
                 // 志工基本資訊
                 HStack {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(match.volunteer.name)
-                            .font(.headline)
-                            .fontWeight(.medium)
-                            .foregroundColor(.primary)
-
-                        HStack {
-                            ForEach(0..<Int(match.volunteer.rating), id: \.self) { _ in
-                                Image(systemName: "star.fill")
-                                    .foregroundColor(.yellow)
-                                    .font(.caption)
-                            }
-                            Text("(\(String(format: "%.1f", match.volunteer.rating)))")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                        }
-                    }
+                    Text(match.volunteer.name)
+                        .font(.headline)
+                        .fontWeight(.medium)
+                        .foregroundColor(.primary)
 
                     Spacer()
 
-                    VStack(alignment: .trailing, spacing: 4) {
-                        MatchConfidenceBadge(confidence: match.confidenceLevel)
-
-                        Text(match.scorePercentage)
-                            .font(.headline)
-                            .fontWeight(.bold)
-                            .foregroundColor(Color(match.confidenceLevel.color))
-                    }
+                    Text(match.scorePercentage)
+                        .font(.headline)
+                        .fontWeight(.bold)
+                        .foregroundColor(.blue)
                 }
 
-                // 距離和時間資訊
-                HStack {
-                    HStack(spacing: 4) {
-                        Image(systemName: "location")
-                            .foregroundColor(.blue)
-                            .font(.caption)
-                        Text(match.formattedDistance)
-                            .font(.subheadline)
-                            .foregroundColor(.secondary)
-                    }
-
-                    Spacer()
-
-                    HStack(spacing: 4) {
-                        Image(systemName: "clock")
-                            .foregroundColor(.orange)
-                            .font(.caption)
-                        Text("約 \(match.formattedArrivalTime)")
-                            .font(.subheadline)
-                            .foregroundColor(.secondary)
-                    }
-                }
 
                 // 技能匹配
                 if !match.skillMatches.isEmpty {
@@ -237,28 +200,6 @@ struct VolunteerMatchCard: View {
                     }
                 }
 
-                // 動作按鈕
-                HStack(spacing: 12) {
-                    Button("聯絡志工") {
-                        contactVolunteer(match.volunteer)
-                    }
-                    .font(.subheadline)
-                    .foregroundColor(.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 8)
-                    .background(Color.blue)
-                    .cornerRadius(8)
-
-                    Button("查看詳情") {
-                        onTap()
-                    }
-                    .font(.subheadline)
-                    .foregroundColor(.blue)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 8)
-                    .background(Color.blue.opacity(0.1))
-                    .cornerRadius(8)
-                }
             }
             .padding()
             .background(Color(.systemBackground))
@@ -266,18 +207,6 @@ struct VolunteerMatchCard: View {
             .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
         }
         .buttonStyle(PlainButtonStyle())
-    }
-
-    private func contactVolunteer(_ volunteer: Volunteer) {
-        // 只有災害要求的創建者才能看到完整聯絡資訊
-        guard let deviceId = DeviceManager.shared.deviceId,
-              deviceId == disasterRequest.creatorDeviceId else {
-            debugPrint("⚠️ 無權限查看志工聯絡資訊")
-            return
-        }
-
-        debugPrint("📞 聯絡志工: \(volunteer.name)")
-        // TODO: 實現聯絡功能（電話、訊息等）
     }
 }
 

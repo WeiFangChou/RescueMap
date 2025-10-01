@@ -18,6 +18,11 @@ struct MyRequestDetailView: View {
     @State private var isLoadingResponses = false
     @State private var showingContactInfo = false
     @State private var selectedVolunteer: Volunteer?
+    @State private var showingShareSheet = false
+    @State private var showingCompletionAlert = false
+    @State private var isUpdatingStatus = false
+    @State private var alertMessage = ""
+    @State private var showingAlert = false
 
     var body: some View {
         ScrollView {
@@ -50,7 +55,11 @@ struct MyRequestDetailView: View {
                 // Action Buttons for Creator
                 CreatorActionButtonsSection(
                     request: request,
-                    showingDeleteAlert: $showingDeleteAlert
+                    showingDeleteAlert: $showingDeleteAlert,
+                    isUpdatingStatus: isUpdatingStatus,
+                    onMarkAsCompleted: { markAsCompleted() },
+                    onShare: { shareRequest() },
+                    onPromote: { promoteRequest() }
                 )
             }
             .padding()
@@ -58,7 +67,9 @@ struct MyRequestDetailView: View {
         .navigationTitle("我的救災要求")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
-            loadVolunteerResponses()
+            Task {
+                loadVolunteerResponses()
+            }
         }
         .sheet(isPresented: $showingEditSheet) {
             EditRequestView(request: $request)
@@ -67,6 +78,22 @@ struct MyRequestDetailView: View {
             if let volunteer = selectedVolunteer {
                 VolunteerContactView(volunteer: volunteer, request: request)
             }
+        }
+        .sheet(isPresented: $showingShareSheet) {
+            ShareSheet(items: [createShareContent()])
+        }
+        .alert("確認完成", isPresented: $showingCompletionAlert) {
+            Button("取消", role: .cancel) { }
+            Button("確認") {
+                confirmMarkAsCompleted()
+            }
+        } message: {
+            Text("確定要將此救災要求標記為已完成嗎？此操作無法復原。")
+        }
+        .alert("通知", isPresented: $showingAlert) {
+            Button("確定", role: .cancel) { }
+        } message: {
+            Text(alertMessage)
         }
         .confirmationDialog("選擇狀態", isPresented: $showingStatusPicker) {
             ForEach(RequestStatus.allCases, id: \.self) { status in
@@ -106,7 +133,8 @@ struct MyRequestDetailView: View {
     }
 
     private func updateRequestStatus(_ status: RequestStatus) {
-        requestManager.updateRequestStatus(requestId: request.id, status: status)
+        guard let apiId = request.apiId else { return }
+        requestManager.updateRequestStatus(requestId: apiId, status: status)
             .receive(on: DispatchQueue.main)
             .sink(
                 receiveCompletion: { completion in
@@ -123,7 +151,8 @@ struct MyRequestDetailView: View {
     }
 
     private func deleteRequest() {
-        requestManager.deleteRequest(requestId: request.id)
+        guard let apiId = request.apiId else { return }
+        requestManager.deleteRequest(requestId: apiId)
             .receive(on: DispatchQueue.main)
             .sink(
                 receiveCompletion: { completion in
@@ -137,6 +166,76 @@ struct MyRequestDetailView: View {
                 receiveValue: { _ in }
             )
             .store(in: &requestManager.cancellables)
+    }
+
+    private func confirmMarkAsCompleted() {
+        guard !isUpdatingStatus else { return }
+
+        isUpdatingStatus = true
+
+        guard let apiId = request.apiId else {
+            self.isUpdatingStatus = false
+            self.alertMessage = "缺少API ID，無法更新狀態"
+            self.showingAlert = true
+            return
+        }
+
+        requestManager.updateRequestStatus(requestId: apiId, status: .completed)
+            .receive(on: DispatchQueue.main)
+            .sink(
+                receiveCompletion: { completion in
+                    self.isUpdatingStatus = false
+                    if case .failure(let error) = completion {
+                        self.alertMessage = "更新狀態失敗: \(error.localizedDescription)"
+                        self.showingAlert = true
+                    }
+                },
+                receiveValue: { updatedRequest in
+                    self.request = updatedRequest
+                    self.alertMessage = "救災要求已成功標記為完成"
+                    self.showingAlert = true
+                    debugPrint("✅ 救災要求已標記為完成: \(updatedRequest.title)")
+                }
+            )
+            .store(in: &requestManager.cancellables)
+    }
+
+    private func shareRequest() {
+        debugPrint("📤 分享救災要求: \(request.title)")
+        showingShareSheet = true
+    }
+
+    private func createShareContent() -> String {
+        let statusText = "狀態：\(request.status.rawValue)"
+        let volunteerText = "\(request.currentVolunteers)/\(request.maxVolunteers) 位志工"
+
+        let shareContent = """
+        🆘 我發布的救災要求
+
+        📋 標題：\(request.title)
+        📍 地點：\(request.location.displayAddress)
+        🚨 優先級：\(request.priority.rawValue)
+        📊 \(statusText)
+        👥 志工：\(volunteerText)
+        🔧 所需技能：\(request.requiredSkills.joined(separator: "、"))
+
+        📝 描述：\(request.description)
+
+        如果您有相關技能且能協助，請透過 RescueMap App 回應此要求。
+
+        #救災 #志工 #社區互助 #RescueMap
+        """
+        return shareContent
+    }
+
+    private func markAsCompleted() {
+        debugPrint("✅ 標記救災要求為已完成: \(request.title)")
+        showingCompletionAlert = true
+    }
+
+    private func promoteRequest() {
+        debugPrint("📢 提升救災要求曝光: \(request.title)")
+        // TODO: Implement request promotion
     }
 }
 
@@ -178,16 +277,16 @@ struct MyRequestHeaderSection: View {
                 HStack {
                     Image(systemName: "clock")
                         .foregroundColor(.secondary)
-                    Text("發出時間：\(formatDate(request.createdAt))")
+                    Text("發出時間：\(formatDate(request.createdAt ?? Date()))")
                         .font(.subheadline)
                         .foregroundColor(.secondary)
                 }
 
-                if request.updatedAt != request.createdAt {
+                if let updatedAt = request.updatedAt, let createdAt = request.createdAt, updatedAt != createdAt {
                     HStack {
                         Image(systemName: "arrow.clockwise")
                             .foregroundColor(.secondary)
-                        Text("更新時間：\(formatDate(request.updatedAt))")
+                        Text("更新時間：\(formatDate(updatedAt))")
                             .font(.subheadline)
                             .foregroundColor(.secondary)
                     }
@@ -362,7 +461,6 @@ struct VolunteerResponseRow: View {
     }
 
     private func formatTimeAgo(_ date: Date) -> String {
-        let interval = Date().timeIntervalSince(date)
         let formatter = RelativeDateTimeFormatter()
         formatter.locale = Locale(identifier: "zh_TW")
         formatter.unitsStyle = .short
@@ -396,7 +494,7 @@ struct RequestStatisticsSection: View {
 
                 StatisticCard(
                     title: "已進行",
-                    value: formatDuration(Date().timeIntervalSince(request.createdAt)),
+                    value: formatDuration(Date().timeIntervalSince(request.createdAt ?? Date())),
                     icon: "clock.fill",
                     color: .blue
                 )
@@ -451,13 +549,16 @@ struct StatisticCard: View {
 struct CreatorActionButtonsSection: View {
     let request: DisasterRequest
     @Binding var showingDeleteAlert: Bool
+    let isUpdatingStatus: Bool
+    let onMarkAsCompleted: () -> Void
+    let onShare: () -> Void
+    let onPromote: () -> Void
 
     var body: some View {
         VStack(spacing: 12) {
             if request.status == .pending || request.status == .active {
                 Button {
-                    // Promote request
-                    promoteRequest()
+                    onPromote()
                 } label: {
                     HStack {
                         Image(systemName: "megaphone.fill")
@@ -473,24 +574,42 @@ struct CreatorActionButtonsSection: View {
 
             if request.status != .completed && request.status != .cancelled {
                 Button {
-                    // Mark as completed
-                    markAsCompleted()
+                    onMarkAsCompleted()
                 } label: {
                     HStack {
-                        Image(systemName: "checkmark.circle.fill")
-                        Text("標記為已完成")
+                        if isUpdatingStatus {
+                            ProgressView()
+                                .progressViewStyle(CircularProgressViewStyle(tint: .white))
+                                .scaleEffect(0.8)
+                        } else {
+                            Image(systemName: "checkmark.circle.fill")
+                        }
+                        Text(isUpdatingStatus ? "處理中..." : "標記為已完成")
                     }
                     .frame(maxWidth: .infinity)
                     .foregroundColor(.white)
                     .padding()
-                    .background(Color.green)
+                    .background(isUpdatingStatus ? Color.gray : Color.green)
                     .cornerRadius(8)
                 }
+                .disabled(isUpdatingStatus)
+            } else if request.status == .completed {
+                HStack {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundColor(.green)
+                    Text("已完成")
+                        .fontWeight(.medium)
+                        .foregroundColor(.green)
+                }
+                .frame(maxWidth: .infinity)
+                .padding()
+                .background(Color.green.opacity(0.1))
+                .cornerRadius(8)
             }
 
             HStack(spacing: 12) {
                 Button {
-                    shareRequest()
+                    onShare()
                 } label: {
                     HStack {
                         Image(systemName: "square.and.arrow.up")
@@ -518,21 +637,6 @@ struct CreatorActionButtonsSection: View {
                 }
             }
         }
-    }
-
-    private func promoteRequest() {
-        debugPrint("📢 提升救災要求曝光: \(request.title)")
-        // TODO: Implement request promotion
-    }
-
-    private func markAsCompleted() {
-        debugPrint("✅ 標記救災要求為已完成: \(request.title)")
-        // TODO: Implement mark as completed
-    }
-
-    private func shareRequest() {
-        debugPrint("📤 分享救災要求: \(request.title)")
-        // TODO: Implement sharing
     }
 }
 
@@ -615,7 +719,7 @@ struct VolunteerContactView: View {
 
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 2), spacing: 8) {
                         ForEach(volunteer.skills, id: \.id) { skill in
-                            SkillBadge(skill: skill.category)
+                            SkillBadge(skill: skill.category.rawValue)
                         }
                     }
                 }

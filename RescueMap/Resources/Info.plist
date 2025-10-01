@@ -9,6 +9,8 @@
         <string>ms-outlook</string>
         <string>ymail</string>
     </array>
+    <key>NSLocationWhenInUseUsageDescription</key>
+    <string>此應用程式需要存取您的位置以在地圖上顯示您的當前位置，協助您更好地瀏覽災害救援資訊。</string>
 </dict>
 
 </plist>

@@ -132,7 +132,7 @@ extension MapFilterManager {
             // 技能篩選
             if !selectedSkills.isEmpty {
                 let hasMatchingSkill = selectedSkills.contains { skill in
-                    request.requiredSkills.contains(skill)
+                    request.requiredSkills.contains(skill.rawValue)
                 }
                 if !hasMatchingSkill {
                     return false

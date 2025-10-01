@@ -268,7 +268,7 @@ struct CreateRequestView: View {
             description: description.trimmingCharacters(in: .whitespacesAndNewlines),
             priority: selectedPriority,
             location: location,
-            requiredSkills: Array(selectedSkills),
+            requiredSkills: Array(selectedSkills).map { $0.rawValue },
             contactMethod: selectedContactMethod,
             creatorDeviceId: deviceId,
             maxVolunteers: maxVolunteers,
@@ -341,30 +341,34 @@ struct LocationPickerView: View {
     @Environment(\.dismiss) private var dismiss
     @Binding var selectedLocation: RequestLocation?
 
-    @State private var region = MKCoordinateRegion(
-        center: CLLocationCoordinate2D(latitude: 25.0330, longitude: 121.5654),
-        span: MKCoordinateSpan(latitudeDelta: 0.01, longitudeDelta: 0.01)
+    @State private var cameraPosition = MapCameraPosition.region(
+        MKCoordinateRegion(
+            center: CLLocationCoordinate2D(latitude: 25.0330, longitude: 121.5654),
+            span: MKCoordinateSpan(latitudeDelta: 0.01, longitudeDelta: 0.01)
+        )
     )
     @State private var pinLocation = CLLocationCoordinate2D(latitude: 25.0330, longitude: 121.5654)
+    @Namespace private var mapScope
 
     var body: some View {
         NavigationStack {
             VStack {
-                Map(coordinateRegion: $region, annotationItems: [MapPin(coordinate: pinLocation)]) { pin in
-                    MapMarker(coordinate: pin.coordinate, tint: .red)
-                }
-                .onTapGesture { location in
-                    let coordinate = region.center
-                    pinLocation = coordinate
-                    updateSelectedLocation(coordinate: coordinate)
-                }
-                .gesture(
-                    DragGesture()
-                        .onEnded { _ in
-                            pinLocation = region.center
-                            updateSelectedLocation(coordinate: region.center)
+                MapReader { reader in
+                    Map(position: $cameraPosition, scope: mapScope) {
+                        Marker("選擇位置", coordinate: pinLocation)
+                            .tint(.red)
+                    }
+                    .onTapGesture { location in
+                        if let coordinate = reader.convert(location, from: .local) {
+                            pinLocation = coordinate
+                            updateSelectedLocation(coordinate: coordinate)
                         }
-                )
+                    }
+                    .mapScope(mapScope)
+                }
+                .onChange(of: cameraPosition) { _, _ in
+                    // Update pin location when camera moves
+                }
 
                 VStack(spacing: 12) {
                     HStack {

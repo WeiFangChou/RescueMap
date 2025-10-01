@@ -11,6 +11,7 @@ import UIKit
 import CoreLocation
 
 // MARK: - Disaster Request Manager
+@MainActor
 class DisasterRequestManager: ObservableObject {
     static let shared = DisasterRequestManager()
 
@@ -72,6 +73,7 @@ class DisasterRequestManager: ObservableObject {
             }
             return updatedRequest
         }
+        .receive(on: DispatchQueue.main)
         .handleEvents(
             receiveOutput: { [weak self] createdRequest in
                 self?.addToMyRequests(createdRequest)
@@ -100,13 +102,15 @@ class DisasterRequestManager: ObservableObject {
             responseType: DisasterRequestListResponse.self
         )
         .map { response in
-            return response.data ?? []
+            return response.data?.items ?? []
         }
+        .receive(on: DispatchQueue.main)
         .handleEvents(
             receiveOutput: { [weak self] requests in
                 self?.disasterRequests = requests
                 self?.saveCachedRequests(requests)
                 self?.updateLastSyncTime()
+                self?.lastError = nil  // 清除錯誤狀態，即使結果為空
                 self?.isLoading = false
                 debugPrint("📋 獲取到 \(requests.count) 個救災要求")
             },
@@ -138,12 +142,14 @@ class DisasterRequestManager: ObservableObject {
             responseType: DisasterRequestListResponse.self
         )
         .map { response in
-            return response.data ?? []
+            return response.data?.items ?? []
         }
+        .receive(on: DispatchQueue.main)
         .handleEvents(
             receiveOutput: { [weak self] requests in
                 self?.myRequests = requests
                 self?.saveCachedMyRequests(requests)
+                self?.lastError = nil  // 清除錯誤狀態，即使結果為空
                 self?.isLoading = false
                 debugPrint("📋 獲取到 \(requests.count) 個我的救災要求")
             },
@@ -159,11 +165,11 @@ class DisasterRequestManager: ObservableObject {
     }
 
     /// 更新救災要求狀態
-    func updateRequestStatus(requestId: UUID, status: RequestStatus) -> AnyPublisher<DisasterRequest, NetworkError> {
+    func updateRequestStatus(requestId: Int, status: RequestStatus) -> AnyPublisher<DisasterRequest, NetworkError> {
         let parameters = ["status": status.rawValue]
 
         return NetworkManager.shared.put(
-            endpoint: APIConstants.Endpoints.disasterRequest(id: requestId.uuidString),
+            endpoint: APIConstants.Endpoints.disasterRequest(id: String(requestId)),
             parameters: parameters,
             responseType: DisasterRequestResponse.self
         )
@@ -174,6 +180,7 @@ class DisasterRequestManager: ObservableObject {
                 requiredSkills: [], contactMethod: .app, creatorDeviceId: ""
             )
         }
+        .receive(on: DispatchQueue.main)
         .handleEvents(
             receiveOutput: { [weak self] updatedRequest in
                 self?.updateRequestInLists(updatedRequest)
@@ -184,11 +191,12 @@ class DisasterRequestManager: ObservableObject {
     }
 
     /// 刪除救災要求
-    func deleteRequest(requestId: UUID) -> AnyPublisher<EmptyResponse, NetworkError> {
+    func deleteRequest(requestId: Int) -> AnyPublisher<EmptyResponse, NetworkError> {
         return NetworkManager.shared.delete(
-            endpoint: APIConstants.Endpoints.disasterRequest(id: requestId.uuidString),
+            endpoint: APIConstants.Endpoints.disasterRequest(id: String(requestId)),
             responseType: EmptyResponse.self
         )
+        .receive(on: DispatchQueue.main)
         .handleEvents(
             receiveOutput: { [weak self] _ in
                 self?.removeRequestFromLists(requestId: requestId)
@@ -236,20 +244,66 @@ class DisasterRequestManager: ObservableObject {
             responseType: DisasterRequestListResponse.self
         )
         .map { response in
-            return response.data ?? []
+            return response.data?.items ?? []
         }
         .eraseToAnyPublisher()
     }
 
     /// 獲取特定要求的志工回應
-    func getVolunteerResponses(for requestId: UUID) -> AnyPublisher<[VolunteerResponse], NetworkError> {
+    func getVolunteerResponses(for requestId: Int, page: Int = 1, pageSize: Int = 20) -> AnyPublisher<[VolunteerResponse], NetworkError> {
+        let parameters = [
+            "page": page,
+            "page_size": pageSize
+        ]
+
         return NetworkManager.shared.get(
-            endpoint: APIConstants.Endpoints.requestResponses(requestId: requestId.uuidString),
+            endpoint: APIConstants.Endpoints.requestResponses(requestId: String(requestId)),
+            parameters: parameters,
             responseType: VolunteerResponseListResponse.self
+        )
+        .map { response in
+            return response.data?.items ?? []
+        }
+        .eraseToAnyPublisher()
+    }
+
+    /// 提交志工回應
+    func submitVolunteerResponse(_ request: CreateVolunteerResponseRequest) -> AnyPublisher<VolunteerResponse, NetworkError> {
+        debugPrint("🙋 提交志工回應: \(request.volunteerName)")
+
+        return NetworkManager.shared.post(
+            endpoint: APIConstants.Endpoints.volunteerResponses,
+            parameters: request,
+            responseType: VolunteerResponseResponse.self
+        )
+        .map { response in
+            guard let volunteerResponse = response.data else {
+                throw NetworkError.invalidData
+            }
+            return volunteerResponse
+        }
+        .mapError { error in
+            if let networkError = error as? NetworkError {
+                return networkError
+            }
+            return NetworkError.unknown(error)
+        }
+        .receive(on: DispatchQueue.main)
+        .eraseToAnyPublisher()
+    }
+
+    /// 獲取志工聯絡資訊（僅限請求擁有者）
+    func getVolunteerContactInfo(for requestId: Int) -> AnyPublisher<[VolunteerContact], NetworkError> {
+        debugPrint("📞 獲取志工聯絡資訊: 請求ID \(requestId)")
+
+        return NetworkManager.shared.get(
+            endpoint: APIConstants.Endpoints.volunteerContact(requestId: String(requestId)),
+            responseType: VolunteerContactResponse.self
         )
         .map { response in
             return response.data ?? []
         }
+        .receive(on: DispatchQueue.main)
         .eraseToAnyPublisher()
     }
 
@@ -270,7 +324,7 @@ class DisasterRequestManager: ObservableObject {
 
             if let skills = skills, !skills.isEmpty {
                 let hasMatchingSkill = skills.contains { skill in
-                    request.requiredSkills.contains(skill)
+                    request.requiredSkills.contains(skill.rawValue)
                 }
                 if !hasMatchingSkill {
                     return false
@@ -290,19 +344,19 @@ class DisasterRequestManager: ObservableObject {
 
     /// 同步數據（手動刷新）
     func syncData() {
-        // 檢查是否過於頻繁
-        if let lastUpdate = lastDataUpdateTime,
-           Date().timeIntervalSince(lastUpdate) < minSyncInterval {
-            #if DEBUG
-            debugPrint("⏭️ 跳過同步：間隔過短")
-            #endif
-            return
-        }
+        forceSyncData()
+    }
 
-        // 檢查網路狀態
+    /// 強制同步數據（忽略時間限制，用於重試）
+    func forceSyncData() {
+        // 清除之前的錯誤狀態
+        lastError = nil
+
+        // 檢查網路狀態，但如果是手動重試則顯示錯誤而不是靜默跳過
         guard NetworkManager.shared.isConnected else {
+            lastError = NetworkError.networkUnavailable
             #if DEBUG
-            debugPrint("📵 跳過同步：無網路連接")
+            debugPrint("📵 網路連接失敗")
             #endif
             return
         }
@@ -311,12 +365,14 @@ class DisasterRequestManager: ObservableObject {
 
         Publishers.Zip(fetchAllRequests(), fetchMyRequests())
             .sink(
-                receiveCompletion: { completion in
+                receiveCompletion: { [weak self] completion in
                     if case .failure(let error) = completion {
+                        self?.lastError = error
                         #if DEBUG
                         debugPrint("❌ 數據同步失敗: \(error.localizedDescription)")
                         #endif
                     } else {
+                        self?.lastError = nil
                         #if DEBUG
                         debugPrint("✅ 數據同步完成")
                         #endif
@@ -329,6 +385,20 @@ class DisasterRequestManager: ObservableObject {
             .store(in: &cancellables)
     }
 
+    /// 自動同步（帶時間限制檢查）
+    private func autoSyncData() {
+        // 檢查是否過於頻繁
+        if let lastUpdate = lastDataUpdateTime,
+           Date().timeIntervalSince(lastUpdate) < minSyncInterval {
+            #if DEBUG
+            debugPrint("⏭️ 跳過同步：間隔過短")
+            #endif
+            return
+        }
+
+        forceSyncData()
+    }
+
     // MARK: - Private Methods
 
     private func createRequestParameters(from request: DisasterRequest) -> [String: Any] {
@@ -337,27 +407,21 @@ class DisasterRequestManager: ObservableObject {
             APIConstants.Parameters.DisasterRequest.description: request.description,
             APIConstants.Parameters.DisasterRequest.priority: request.priority.rawValue,
             APIConstants.Parameters.DisasterRequest.contactMethod: request.contactMethod.rawValue,
-            APIConstants.Parameters.DisasterRequest.maxVolunteers: request.maxVolunteers,
-            APIConstants.Parameters.DisasterRequest.requiredSkills: request.requiredSkills.map { $0.rawValue }
+            APIConstants.Parameters.DisasterRequest.requiredSkills: request.requiredSkills
         ]
 
-        // 位置資訊
+        // 位置資訊 - 只包含API支援的欄位
         parameters[APIConstants.Parameters.DisasterRequest.location] = [
             "latitude": request.location.coordinate.latitude,
             "longitude": request.location.coordinate.longitude,
-            "address": request.location.address,
-            "city": request.location.city,
-            "district": request.location.district ?? "",
-            "landmark": request.location.landmark ?? ""
+            "address": request.location.address
         ]
 
-        if let duration = request.estimatedDuration {
-            parameters[APIConstants.Parameters.DisasterRequest.estimatedDuration] = duration
-        }
-
-        if !request.notes.isEmpty {
-            parameters[APIConstants.Parameters.DisasterRequest.notes] = request.notes
-        }
+        // TODO: 以下欄位目前API不支援，可以在未來API更新後啟用
+        // - maxVolunteers
+        // - estimatedDuration
+        // - notes
+        // - city, district, landmark in location
 
         return parameters
     }
@@ -382,9 +446,9 @@ class DisasterRequestManager: ObservableObject {
         saveCachedMyRequests(myRequests)
     }
 
-    private func removeRequestFromLists(requestId: UUID) {
-        disasterRequests.removeAll { $0.id == requestId }
-        myRequests.removeAll { $0.id == requestId }
+    private func removeRequestFromLists(requestId: Int) {
+        disasterRequests.removeAll { $0.apiId == requestId }
+        myRequests.removeAll { $0.apiId == requestId }
 
         saveCachedRequests(disasterRequests)
         saveCachedMyRequests(myRequests)
@@ -411,13 +475,10 @@ class DisasterRequestManager: ObservableObject {
             }
         }
 
-        // 如果沒有快取數據，載入範例數據（僅開發模式）
-        #if DEBUG
+        // 如果沒有快取數據，初始化空數組
         if disasterRequests.isEmpty {
-            disasterRequests = DisasterRequest.sampleData
-            debugPrint("📋 載入範例救災要求數據")
+            debugPrint("📋 無快取數據，將透過 API 載入救災要求")
         }
-        #endif
     }
 
     private func saveCachedRequests(_ requests: [DisasterRequest]) {
@@ -433,13 +494,16 @@ class DisasterRequestManager: ObservableObject {
         cacheQueue.async { [weak self] in
             guard let self = self else { return }
 
-            // 更新內存快取
-            self.memoryCache[key] = data
-            self.pendingSaves.insert(key)
+            // 更新內存快取 (使用主線程)
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self else { return }
+                self.memoryCache[key] = data
+                self.pendingSaves.insert(key)
 
-            // 延遲批量保存到 UserDefaults
-            DispatchQueue.main.asyncAfter(deadline: .now() + self.batchSaveInterval) {
-                self.flushPendingSaves()
+                // 延遲批量保存到 UserDefaults
+                DispatchQueue.main.asyncAfter(deadline: .now() + self.batchSaveInterval) {
+                    self.flushPendingSaves()
+                }
             }
         }
     }
@@ -519,29 +583,9 @@ class DisasterRequestManager: ObservableObject {
     }
 }
 
-// MARK: - API Response Models
-struct DisasterRequestResponse: Codable {
-    let success: Bool
-    let data: DisasterRequest?
-    let message: String?
-}
-
-struct DisasterRequestListResponse: Codable {
-    let success: Bool
-    let data: [DisasterRequest]?
-    let message: String?
-    let pagination: PaginationInfo?
-}
-
+// MARK: - Additional Response Models (others are in DisasterRequestModels.swift)
 struct VolunteerResponseListResponse: Codable {
     let success: Bool
     let data: [VolunteerResponse]?
     let message: String?
-}
-
-struct PaginationInfo: Codable {
-    let currentPage: Int
-    let totalPages: Int
-    let totalItems: Int
-    let itemsPerPage: Int
 }

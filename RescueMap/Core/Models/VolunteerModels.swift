@@ -71,23 +71,13 @@ struct VolunteerSkill: Identifiable, Codable, Hashable {
     enum SkillCategory: String, Codable, CaseIterable {
         case medical = "醫療"
         case rescue = "救援"
-        case logistics = "後勤"
-        case communication = "通訊"
         case transportation = "交通"
-        case cooking = "炊事"
-        case translation = "翻譯"
-        case technical = "技術"
 
         var icon: String {
             switch self {
             case .medical: return "cross.fill"
             case .rescue: return "shield.fill"
-            case .logistics: return "box.fill"
-            case .communication: return "phone.fill"
             case .transportation: return "car.fill"
-            case .cooking: return "fork.knife"
-            case .translation: return "text.bubble.fill"
-            case .technical: return "wrench.and.screwdriver.fill"
             }
         }
     }
@@ -99,15 +89,8 @@ struct VolunteerSkill: Identifiable, Codable, Hashable {
         VolunteerSkill(name: "搜救", category: .rescue),
         VolunteerSkill(name: "登山", category: .rescue),
         VolunteerSkill(name: "潛水", category: .rescue),
-        VolunteerSkill(name: "物資管理", category: .logistics),
-        VolunteerSkill(name: "行政作業", category: .logistics),
-        VolunteerSkill(name: "無線電操作", category: .communication),
         VolunteerSkill(name: "大型車輛駕駛", category: .transportation),
-        VolunteerSkill(name: "機車快遞", category: .transportation),
-        VolunteerSkill(name: "大量烹飪", category: .cooking),
-        VolunteerSkill(name: "英語翻譯", category: .translation),
-        VolunteerSkill(name: "程式開發", category: .technical),
-        VolunteerSkill(name: "無人機操作", category: .technical)
+        VolunteerSkill(name: "機車快遞", category: .transportation)
     ]
 }
 
@@ -130,6 +113,208 @@ struct EmergencyContact: Codable {
     var relationship: String = ""
 }
 
+
+// MARK: - Public Volunteer Info (for API)
+struct PublicVolunteerInfo: Codable {
+    let id: UUID
+    let name: String
+    let skills: [VolunteerSkill]
+    let location: String
+    let isActive: Bool
+    let rating: Double
+    let completedTasks: Int
+
+    init(from volunteer: Volunteer) {
+        self.id = volunteer.id
+        self.name = volunteer.name
+        self.skills = volunteer.skills
+        self.location = volunteer.location
+        self.isActive = volunteer.isActive
+        self.rating = volunteer.rating
+        self.completedTasks = volunteer.completedTasks
+    }
+}
+
+// MARK: - API Response Models
+
+struct VolunteerListResponse: Codable {
+    let success: Bool
+    let message: String?
+    let data: VolunteerListData?
+    let timestamp: String?
+    let requestId: String?
+
+    enum CodingKeys: String, CodingKey {
+        case success
+        case message
+        case data
+        case timestamp
+        case requestId = "request_id"
+    }
+}
+
+struct VolunteerListData: Codable {
+    let items: [Volunteer]
+    let total: Int
+    let page: Int
+    let pageSize: Int
+    let totalPages: Int
+    let hasNext: Bool
+    let hasPrev: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case items
+        case total
+        case page
+        case pageSize = "page_size"
+        case totalPages = "total_pages"
+        case hasNext = "has_next"
+        case hasPrev = "has_prev"
+    }
+}
+
+// MARK: - Volunteer Response (for disaster requests)
+struct VolunteerResponse: Codable, Identifiable {
+    let id: Int
+    let requestId: Int
+    let volunteerId: Int?
+    let volunteerName: String
+    let skills: [String]
+    let message: String?
+    let contactInfo: ContactInfo?
+    let status: String
+    let createdAt: String
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case requestId = "request_id"
+        case volunteerId = "volunteer_id"
+        case volunteerName = "volunteer_name"
+        case skills
+        case message
+        case contactInfo = "contact_info"
+        case status
+        case createdAt = "created_at"
+    }
+}
+
+struct ContactInfo: Codable {
+    let phone: String?
+    let email: String?
+    let preferredContact: String?
+
+    enum CodingKeys: String, CodingKey {
+        case phone
+        case email
+        case preferredContact = "preferred_contact"
+    }
+}
+
+struct VolunteerResponseListResponse: Codable {
+    let success: Bool
+    let data: VolunteerResponseListData?
+    let message: String?
+}
+
+struct VolunteerResponseListData: Codable {
+    let items: [VolunteerResponse]
+    let total: Int
+    let page: Int
+    let pageSize: Int
+    let totalPages: Int
+    let hasNext: Bool
+    let hasPrev: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case items
+        case total
+        case page
+        case pageSize = "page_size"
+        case totalPages = "total_pages"
+        case hasNext = "has_next"
+        case hasPrev = "has_prev"
+    }
+}
+
+// MARK: - Contact Message
+struct ContactMessage: Codable {
+    let name: String
+    let email: String?
+    let phone: String?
+    let subject: String
+    let message: String
+    let type: String // "general", "volunteer", "request", "feedback"
+}
+
+struct ContactMessageResponse: Codable {
+    let success: Bool
+    let message: String?
+    let data: ContactMessageData?
+}
+
+struct ContactMessageData: Codable {
+    let id: Int
+    let status: String
+}
+
+// MARK: - Volunteer Response Creation Response
+struct VolunteerResponseResponse: Codable {
+    let success: Bool
+    let message: String?
+    let data: VolunteerResponse?
+}
+
+// MARK: - Volunteer Contact Info
+struct VolunteerContact: Codable, Identifiable {
+    let id: Int
+    let volunteerId: Int?
+    let volunteerName: String
+    let phone: String?
+    let email: String?
+    let preferredContact: String?
+    let skills: [String]
+    let message: String?
+    let responseDate: String
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case volunteerId = "volunteer_id"
+        case volunteerName = "volunteer_name"
+        case phone
+        case email
+        case preferredContact = "preferred_contact"
+        case skills
+        case message
+        case responseDate = "response_date"
+    }
+}
+
+struct VolunteerContactResponse: Codable {
+    let success: Bool
+    let message: String?
+    let data: [VolunteerContact]?
+}
+
+// MARK: - Create Volunteer Response Request
+struct CreateVolunteerResponseRequest: Codable {
+    let requestId: Int
+    let volunteerName: String
+    let skills: [String]
+    let message: String?
+    let phone: String?
+    let email: String?
+    let preferredContact: String?
+
+    enum CodingKeys: String, CodingKey {
+        case requestId = "request_id"
+        case volunteerName = "volunteer_name"
+        case skills
+        case message
+        case phone
+        case email
+        case preferredContact = "preferred_contact"
+    }
+}
 
 // MARK: - Sample Data
 extension Volunteer {
@@ -154,7 +339,7 @@ extension Volunteer {
             name: "王大勇",
             phone: "0934-567-890",
             email: "wang@example.com",
-            skills: [VolunteerSkill.allSkills[3], VolunteerSkill.allSkills[9]],
+            skills: [VolunteerSkill.allSkills[3], VolunteerSkill.allSkills[4]],
             location: "桃園市中壢區",
             notes: "山岳救援隊成員，擁有大型車駕照"
         ),
@@ -170,7 +355,7 @@ extension Volunteer {
             name: "張技術",
             phone: "0956-789-012",
             email: "zhang@example.com",
-            skills: [VolunteerSkill.allSkills[13], VolunteerSkill.allSkills[14]],
+            skills: [VolunteerSkill.allSkills[4], VolunteerSkill.allSkills[4]],
             location: "高雄市前鎮區",
             notes: "資訊工程師，無人機操作證照"
         )

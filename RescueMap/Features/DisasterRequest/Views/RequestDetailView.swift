@@ -52,7 +52,9 @@ struct RequestDetailView: View {
         .navigationTitle("救災要求詳情")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
-            loadMatchingVolunteers()
+            Task {
+                loadMatchingVolunteers()
+            }
         }
         .onDisappear {
             // 清理 Combine 訂閱以防止記憶體洩漏
@@ -114,7 +116,7 @@ struct RequestHeaderSection: View {
             HStack {
                 Image(systemName: "clock")
                     .foregroundColor(.secondary)
-                Text("發出時間：\(formatDate(request.createdAt))")
+                Text("發出時間：\(formatDate(request.createdAt ?? Date()))")
                     .font(.subheadline)
                     .foregroundColor(.secondary)
 
@@ -171,9 +173,11 @@ struct LocationSection: View {
                 .padding(.horizontal)
 
             // Map
-            Map(coordinateRegion: .constant(region), annotationItems: [MapAnnotation(request: request)]) { annotation in
-                MapMarker(coordinate: annotation.coordinate, tint: Color(request.priority.color))
+            Map {
+                Marker(request.title, coordinate: request.location.clLocationCoordinate)
+                    .tint(Color(request.priority.color))
             }
+            .mapStyle(.standard)
             .frame(height: 200)
             .cornerRadius(8)
             .allowsHitTesting(false)
@@ -222,15 +226,15 @@ struct RequiredSkillsSection: View {
 }
 
 struct SkillBadge: View {
-    let skill: VolunteerSkill.SkillCategory
+    let skill: String
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: skill.icon)
+            Image(systemName: skillIcon)
                 .foregroundColor(.blue)
                 .frame(width: 20)
 
-            Text(skill.rawValue)
+            Text(skillDisplayName)
                 .font(.subheadline)
 
             Spacer()
@@ -239,6 +243,32 @@ struct SkillBadge: View {
         .padding(.vertical, 8)
         .background(Color.blue.opacity(0.1))
         .cornerRadius(8)
+    }
+
+    private var skillIcon: String {
+        switch skill {
+        case "medical":
+            return "cross.fill"
+        case "rescue":
+            return "shield.fill"
+        case "transportation":
+            return "car.fill"
+        default:
+            return "wrench.and.screwdriver.fill"
+        }
+    }
+
+    private var skillDisplayName: String {
+        switch skill {
+        case "medical":
+            return "醫療"
+        case "rescue":
+            return "救援"
+        case "transportation":
+            return "交通"
+        default:
+            return skill
+        }
     }
 }
 
@@ -411,25 +441,24 @@ struct AdditionalInfoSection: View {
                     label: "聯絡方式",
                     value: request.contactMethod.rawValue
                 )
-
-                if !request.notes.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Image(systemName: "note.text")
-                                .foregroundColor(.blue)
-                                .frame(width: 20)
-                            Text("備註")
-                                .font(.subheadline)
-                                .fontWeight(.medium)
-                        }
-
-                        Text(request.notes)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(alignment: .top) {
+                        Image(systemName: "note.text")
+                            .foregroundColor(.blue)
+                            .frame(width: 20)
+                        Text("備註")
                             .font(.subheadline)
-                            .foregroundColor(.secondary)
-                            .padding(.leading, 28)
+                            .fontWeight(.medium)
+                        Spacer()
                     }
-                    .padding(.top, 4)
+                    
+
+                    Text(request.notes)
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                        .padding(.leading, 28)
                 }
+                .frame(maxWidth: .infinity)
             }
         }
         .padding()
@@ -454,27 +483,45 @@ struct AdditionalInfoSection: View {
 // MARK: - Action Buttons Section
 private struct RequestActionButtonsSection: View {
     let request: DisasterRequest
+    @StateObject private var volunteerManager = VolunteerManager.shared
+    @State private var showingVolunteerResponse = false
+    @State private var showingShareSheet = false
+    @State private var showingReportSheet = false
+    @State private var isLoading = false
+    @State private var showingAlert = false
+    @State private var alertMessage = ""
+    @State private var showingResponseForm = false
+    @State private var volunteerName = ""
+    @State private var volunteerPhone = ""
+    @State private var volunteerEmail = ""
+    @State private var volunteerMessage = ""
+    @State private var selectedSkills: Set<String> = []
 
     var body: some View {
         VStack(spacing: 12) {
             Button {
-                // Handle volunteer response
                 handleVolunteerResponse()
             } label: {
                 HStack {
-                    Image(systemName: "hand.raised.fill")
-                    Text("我要協助")
+                    if isLoading {
+                        ProgressView()
+                            .progressViewStyle(CircularProgressViewStyle(tint: .white))
+                            .scaleEffect(0.8)
+                    } else {
+                        Image(systemName: "hand.raised.fill")
+                    }
+                    Text(isLoading ? "處理中..." : "我要協助")
                 }
                 .frame(maxWidth: .infinity)
                 .foregroundColor(.white)
                 .padding()
-                .background(Color.green)
+                .background(isLoading ? Color.gray : Color.green)
                 .cornerRadius(8)
             }
+            .disabled(isLoading)
 
             HStack(spacing: 12) {
                 Button {
-                    // Share request
                     shareRequest()
                 } label: {
                     HStack {
@@ -489,7 +536,6 @@ private struct RequestActionButtonsSection: View {
                 }
 
                 Button {
-                    // Report request
                     reportRequest()
                 } label: {
                     HStack {
@@ -504,27 +550,125 @@ private struct RequestActionButtonsSection: View {
                 }
             }
         }
+        .alert("通知", isPresented: $showingAlert) {
+            Button("確定", role: .cancel) { }
+        } message: {
+            Text(alertMessage)
+        }
+        .sheet(isPresented: $showingShareSheet) {
+            ShareSheet(items: [createShareContent()])
+        }
+        .sheet(isPresented: $showingReportSheet) {
+            ReportRequestView(request: request)
+        }
+        .sheet(isPresented: $showingResponseForm) {
+            VolunteerResponseFormView(
+                request: request,
+                volunteerName: $volunteerName,
+                volunteerPhone: $volunteerPhone,
+                volunteerEmail: $volunteerEmail,
+                volunteerMessage: $volunteerMessage,
+                selectedSkills: $selectedSkills,
+                isLoading: isLoading,
+                onSubmit: submitVolunteerResponse,
+                onDismiss: { showingResponseForm = false }
+            )
+        }
     }
 
     private func handleVolunteerResponse() {
         #if DEBUG
         debugPrint("🙋 志工回應救災要求: \(request.title)")
         #endif
-        // TODO: Implement volunteer response
+
+        guard !isLoading else { return }
+        showingResponseForm = true
+    }
+
+    private func submitVolunteerResponse() {
+        guard !volunteerName.isEmpty else {
+            alertMessage = "請輸入您的姓名"
+            showingAlert = true
+            return
+        }
+
+        guard !volunteerPhone.isEmpty || !volunteerEmail.isEmpty else {
+            alertMessage = "請至少提供電話或電子郵件"
+            showingAlert = true
+            return
+        }
+
+        guard let requestApiId = request.apiId else {
+            alertMessage = "救災要求資料錯誤"
+            showingAlert = true
+            return
+        }
+
+        isLoading = true
+
+        let responseRequest = CreateVolunteerResponseRequest(
+            requestId: requestApiId,
+            volunteerName: volunteerName,
+            skills: Array(selectedSkills),
+            message: volunteerMessage.isEmpty ? nil : volunteerMessage,
+            phone: volunteerPhone.isEmpty ? nil : volunteerPhone,
+            email: volunteerEmail.isEmpty ? nil : volunteerEmail,
+            preferredContact: !volunteerPhone.isEmpty ? "phone" : "email"
+        )
+
+        var cancellables = Set<AnyCancellable>()
+        DisasterRequestManager.shared.submitVolunteerResponse(responseRequest)
+            .sink(
+                receiveCompletion: { completion in
+                    self.isLoading = false
+                    if case .failure(let error) = completion {
+                        self.alertMessage = "提交失敗: \(error.localizedDescription)"
+                        self.showingAlert = true
+                    }
+                },
+                receiveValue: { response in
+                    self.alertMessage = "回應成功！救災要求發布者會盡快與您聯絡"
+                    self.showingAlert = true
+                    self.showingResponseForm = false
+                    // 清空表單
+                    self.volunteerName = ""
+                    self.volunteerPhone = ""
+                    self.volunteerEmail = ""
+                    self.volunteerMessage = ""
+                    self.selectedSkills.removeAll()
+                }
+            )
+            .store(in: &cancellables)
     }
 
     private func shareRequest() {
         #if DEBUG
         debugPrint("📤 分享救災要求: \(request.title)")
         #endif
-        // TODO: Implement sharing
+        showingShareSheet = true
     }
 
     private func reportRequest() {
         #if DEBUG
         debugPrint("🚩 檢舉救災要求: \(request.title)")
         #endif
-        // TODO: Implement reporting
+        showingReportSheet = true
+    }
+
+    private func createShareContent() -> String {
+        let shareContent = """
+        🆘 救災要求
+
+        標題: \(request.title)
+        地點: \(request.location.displayAddress)
+        優先級: \(request.priority.rawValue)
+        所需技能: \(request.requiredSkills.joined(separator: ", "))
+
+        描述: \(request.description)
+
+        如果您有相關技能且能協助，請透過 RescueMap App 回應此要求。
+        """
+        return shareContent
     }
 }
 
@@ -659,7 +803,7 @@ struct VolunteerDetailRow: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     ForEach(volunteer.skills, id: \.id) { skill in
-                        let isMatching = request.requiredSkills.contains(skill.category)
+                        let isMatching = request.requiredSkills.contains(skill.category.rawValue)
                         HStack(spacing: 4) {
                             Image(systemName: skill.category.icon)
                                 .font(.caption2)

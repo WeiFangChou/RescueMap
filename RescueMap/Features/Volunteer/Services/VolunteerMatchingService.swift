@@ -251,13 +251,15 @@ class VolunteerMatchingService: ObservableObject {
     /// 計算技能匹配
     private func calculateSkillMatches(
         volunteerSkills: [VolunteerSkill],
-        requiredSkills: [VolunteerSkill.SkillCategory]
+        requiredSkills: [String]
     ) -> [VolunteerSkill.SkillCategory] {
 
         let volunteerSkillCategories = Set(volunteerSkills.map { $0.category })
-        let requiredSkillSet = Set(requiredSkills)
+        let requiredSkillCategories = Set(requiredSkills.compactMap { skillString in
+            VolunteerSkill.SkillCategory(rawValue: skillString)
+        })
 
-        return Array(volunteerSkillCategories.intersection(requiredSkillSet))
+        return Array(volunteerSkillCategories.intersection(requiredSkillCategories))
     }
 
     /// 計算綜合匹配分數 (0.0 - 1.0)

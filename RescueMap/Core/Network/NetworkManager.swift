@@ -286,7 +286,7 @@ enum NetworkError: Error, LocalizedError {
         case .decodingError:
             return APIConstants.ErrorMessages.invalidResponse
         case .badRequest:
-            return APIConstants.ErrorMessages.invalidRequestData
+            return "請求格式錯誤"
         case .unauthorized:
             return APIConstants.ErrorMessages.unauthorizedAccess
         case .forbidden:

@@ -259,17 +259,17 @@ struct AnalysisRow: View {
 // MARK: - 技能詳情卡片
 struct SkillDetailsCard: View {
     let volunteer: Volunteer
-    let requiredSkills: [VolunteerSkill.SkillCategory]
+    let requiredSkills: [String]
 
     private var matchedSkills: [VolunteerSkill] {
         volunteer.skills.filter { skill in
-            requiredSkills.contains(skill.category)
+            requiredSkills.contains(skill.category.rawValue)
         }
     }
 
     private var otherSkills: [VolunteerSkill] {
         volunteer.skills.filter { skill in
-            !requiredSkills.contains(skill.category)
+            !requiredSkills.contains(skill.category.rawValue)
         }
     }
 

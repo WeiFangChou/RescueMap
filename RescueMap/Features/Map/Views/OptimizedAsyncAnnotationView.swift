@@ -112,6 +112,16 @@ class OptimizedAsyncAnnotationView: MKAnnotationView {
         }
     }
 
+    func configureInfoButton(hasDescription: Bool) {
+        if hasDescription {
+            let infoButton = UIButton(type: .detailDisclosure)
+            infoButton.tintColor = .systemBlue
+            rightCalloutAccessoryView = infoButton
+        } else {
+            rightCalloutAccessoryView = nil
+        }
+    }
+
     private func loadIcon(from url: URL) {
         // 如果是相同的 URL，不重複載入
         if currentImageURL == url { return }

@@ -11,31 +11,49 @@ import MapKit
 // MARK: - Disaster Request Models
 
 struct DisasterRequest: Identifiable, Codable {
-    var id = UUID()
+    var apiId: Int?  // API uses integer ID
+    var id: UUID = UUID()  // For Identifiable protocol
     var title: String
     var description: String
     var priority: RequestPriority
-    var status: RequestStatus
+    var status: RequestStatus = .active  // Default status
     var location: RequestLocation
-    var requiredSkills: [VolunteerSkill.SkillCategory]
+    var requiredSkills: [String]  // API returns string array
     var contactMethod: ContactMethod
-    var creatorDeviceId: String
-    var createdAt: Date
-    var updatedAt: Date
+    var creatorDeviceId: String?  // Optional from API
+    var deviceId: String?  // API uses device_id
+    var createdAt: Date?  // Optional from API
+    var updatedAt: Date?  // Optional from API
     var estimatedDuration: TimeInterval?
-    var maxVolunteers: Int
-    var currentVolunteers: Int
-    var notes: String
+    var maxVolunteers: Int = 5  // Default value
+    var currentVolunteers: Int = 0  // Default value
+    var notes: String = ""  // Default value
 
-    init(title: String, description: String, priority: RequestPriority, location: RequestLocation, requiredSkills: [VolunteerSkill.SkillCategory], contactMethod: ContactMethod, creatorDeviceId: String, maxVolunteers: Int = 5, notes: String = "") {
+    enum CodingKeys: String, CodingKey {
+        case apiId = "id"
+        case title
+        case description
+        case priority
+        case status
+        case location
+        case requiredSkills = "required_skills"
+        case contactMethod = "contact_method"
+        case deviceId = "device_id"
+        case createdAt = "created_at"
+        case updatedAt = "updated_at"
+    }
+
+
+    init(title: String, description: String, priority: RequestPriority, location: RequestLocation, requiredSkills: [String], contactMethod: ContactMethod, creatorDeviceId: String, maxVolunteers: Int = 5, notes: String = "") {
         self.title = title
         self.description = description
         self.priority = priority
-        self.status = .pending
+        self.status = .active
         self.location = location
         self.requiredSkills = requiredSkills
         self.contactMethod = contactMethod
         self.creatorDeviceId = creatorDeviceId
+        self.deviceId = creatorDeviceId
         self.createdAt = Date()
         self.updatedAt = Date()
         self.maxVolunteers = maxVolunteers
@@ -46,9 +64,20 @@ struct DisasterRequest: Identifiable, Codable {
 
 // MARK: - Request Priority
 enum RequestPriority: String, CaseIterable, Codable {
-    case emergency = "緊急"
-    case urgent = "急迫"
-    case normal = "一般"
+    case emergency = "emergency"
+    case urgent = "urgent"
+    case normal = "normal"
+
+    var displayName: String {
+        switch self {
+        case .emergency:
+            return "緊急"
+        case .urgent:
+            return "急迫"
+        case .normal:
+            return "一般"
+        }
+    }
 
     var color: String {
         switch self {
@@ -83,11 +112,26 @@ enum RequestPriority: String, CaseIterable, Codable {
 
 // MARK: - Request Status
 enum RequestStatus: String, CaseIterable, Codable {
-    case pending = "等待中"
-    case active = "進行中"
-    case matched = "已媒合"
-    case completed = "已完成"
-    case cancelled = "已取消"
+    case pending = "pending"
+    case active = "active"
+    case matched = "matched"
+    case completed = "resolved"  // API uses "resolved"
+    case cancelled = "cancelled"
+
+    var displayName: String {
+        switch self {
+        case .pending:
+            return "等待中"
+        case .active:
+            return "進行中"
+        case .matched:
+            return "已媒合"
+        case .completed:
+            return "已完成"
+        case .cancelled:
+            return "已取消"
+        }
+    }
 
     var color: String {
         switch self {
@@ -122,10 +166,23 @@ enum RequestStatus: String, CaseIterable, Codable {
 
 // MARK: - Contact Method
 enum ContactMethod: String, CaseIterable, Codable {
-    case app = "應用程式內"
-    case phone = "電話"
-    case email = "電子郵件"
-    case any = "任何方式"
+    case app = "app"
+    case phone = "phone"
+    case email = "email"
+    case any = "any"  // This might not be supported by API
+
+    var displayName: String {
+        switch self {
+        case .app:
+            return "應用程式內"
+        case .phone:
+            return "電話"
+        case .email:
+            return "電子郵件"
+        case .any:
+            return "任何方式"
+        }
+    }
 
     var icon: String {
         switch self {
@@ -148,6 +205,42 @@ struct RequestLocation: Codable {
     var city: String
     var district: String?
     var landmark: String?
+
+    // 自定義編碼鍵以支持不同的 API 格式
+    enum CodingKeys: String, CodingKey {
+        case latitude, longitude, address, city, district, landmark
+        case coordinate
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+
+        // 嘗試解碼嵌套的 coordinate 結構
+        if let coordinate = try? container.decode(LocationCoordinate.self, forKey: .coordinate) {
+            self.coordinate = coordinate
+        } else {
+            // 如果沒有嵌套結構，直接從根級別讀取 latitude 和 longitude
+            let latitude = try container.decode(Double.self, forKey: .latitude)
+            let longitude = try container.decode(Double.self, forKey: .longitude)
+            self.coordinate = LocationCoordinate(latitude: latitude, longitude: longitude)
+        }
+
+        self.address = try container.decode(String.self, forKey: .address)
+
+        // 對於可選字段，提供默認值
+        self.city = try container.decodeIfPresent(String.self, forKey: .city) ?? ""
+        self.district = try container.decodeIfPresent(String.self, forKey: .district)
+        self.landmark = try container.decodeIfPresent(String.self, forKey: .landmark)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(coordinate, forKey: .coordinate)
+        try container.encode(address, forKey: .address)
+        try container.encode(city, forKey: .city)
+        try container.encodeIfPresent(district, forKey: .district)
+        try container.encodeIfPresent(landmark, forKey: .landmark)
+    }
 
     var displayAddress: String {
         var components: [String] = []
@@ -238,7 +331,7 @@ extension DisasterRequest {
                 city: "台北市",
                 district: "大安區"
             ),
-            requiredSkills: [.logistics, .technical],
+            requiredSkills: ["rescue"],
             contactMethod: .any,
             creatorDeviceId: "sample-device-1",
             maxVolunteers: 3,
@@ -254,7 +347,7 @@ extension DisasterRequest {
                 city: "台北市",
                 district: "松山區"
             ),
-            requiredSkills: [.medical],
+            requiredSkills: ["medical"],
             contactMethod: .phone,
             creatorDeviceId: "sample-device-2",
             maxVolunteers: 1,
@@ -270,11 +363,66 @@ extension DisasterRequest {
                 city: "台北市",
                 district: "信義區"
             ),
-            requiredSkills: [.transportation, .logistics],
+            requiredSkills: ["transportation"],
             contactMethod: .app,
             creatorDeviceId: "sample-device-3",
             maxVolunteers: 2,
             notes: "需要大型車輛"
         )
     ]
+}
+
+// MARK: - API Response Models
+struct DisasterRequestResponse: Codable {
+    let success: Bool
+    let data: DisasterRequest?
+    let message: String?
+    let timestamp: String?
+    let requestId: String?
+    let errorCode: String?
+
+    enum CodingKeys: String, CodingKey {
+        case success
+        case data
+        case message
+        case timestamp
+        case requestId = "request_id"
+        case errorCode = "error_code"
+    }
+}
+
+struct DisasterRequestListResponse: Codable {
+    let success: Bool
+    let data: DisasterRequestListData?
+    let message: String?
+    let timestamp: String?
+    let requestId: String?
+
+    enum CodingKeys: String, CodingKey {
+        case success
+        case data
+        case message
+        case timestamp
+        case requestId = "request_id"
+    }
+}
+
+struct DisasterRequestListData: Codable {
+    let items: [DisasterRequest]
+    let total: Int
+    let page: Int
+    let pageSize: Int
+    let totalPages: Int
+    let hasNext: Bool
+    let hasPrev: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case items
+        case total
+        case page
+        case pageSize = "page_size"
+        case totalPages = "total_pages"
+        case hasNext = "has_next"
+        case hasPrev = "has_prev"
+    }
 }
